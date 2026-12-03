@@ -335,6 +335,8 @@ export function createMockSource({ latencyMs = 150, persist = true, canEdit = tr
   calls: Record<string, number>
 } {
   let db = loadDb(persist)
+  // sample: two deals that already have a cost analysis (listed first in New cost analysis)
+  db.dealQuotes = db.dealQuotes ?? { '5500000000003': '4100000000009001', '5500000000004': '4100000000009002' }
   const READ_ONLY = 'Read only: you cannot edit this project.'
   const calls: Record<string, number> = {}
   const save = () => {

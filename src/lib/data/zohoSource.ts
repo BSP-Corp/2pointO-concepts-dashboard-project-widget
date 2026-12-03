@@ -31,6 +31,7 @@ import type {
   PurchaseOrder,
   Ref,
   Risk,
+  OpenDeal,
 } from '@/types/domain'
 import { NotConfiguredError, type DataSource } from './types'
 
@@ -47,6 +48,7 @@ type Cfg = Record<string, unknown>
 interface CreatorSdk {
   DATA: {
     invokeCustomApi(cfg: Cfg): Promise<CreatorResponse<unknown>>
+    getRecords?(cfg: { app_name?: string; report_name: string; criteria?: string; max_records?: number; field_config?: string }): Promise<CreatorResponse<unknown>>
   }
   /** Widget SDK v2 file API: upload into an upload-file field of a record */
   FILE?: {
@@ -774,6 +776,37 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
     return file ? `${CREATOR_FILES.base}/${report}/${encodeURIComponent(id)}/${field}/download?filepath=${encodeURIComponent(safeDecode(file))}` : ''
   }
   /** Calls a custom function through its Custom API — same call shape as the Cost Analysis widget. */
+  /** Cost analyses (Estimate_Report shows only latest, not-cancelled versions), newest first, filtered by every word of the search */
+  async function costAnalyses(search: string): Promise<OpenDeal[]> {
+    if (!sdk.DATA.getRecords) return []
+    const disp = (v: unknown): string => (v && typeof v === 'object' ? str((v as Record<string, unknown>).display_value ?? (v as Record<string, unknown>).zc_display_value) : str(v))
+    let rows: Record<string, unknown>[] = []
+    try {
+      const res = await sdk.DATA.getRecords({ ...(ZOHO_APP.appName ? { app_name: ZOHO_APP.appName } : {}), report_name: 'Estimate_Report', max_records: 1000 })
+      rows = (Array.isArray((res as { data?: unknown }).data) ? (res as { data: Record<string, unknown>[] }).data : [])
+    } catch (e) {
+      if (/9280|no records/i.test(errorText(e))) return []
+      throw e
+    }
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+    return rows
+      .map((r) => {
+        const deal = disp(Array.isArray(r.Deals) ? r.Deals[0] : r.Deals)
+        return {
+          id: str(r.ID),
+          name: (/^\d{6,}$/.test(deal) ? '' : deal) || str(r.Project_Reference) || disp(r.Customer_Name) || 'Cost analysis',
+          account: disp(r.Accounts) || disp(r.Customer_Name),
+          stage: str(r.Deal_Stage),
+          reference: str(r.Quote_No_Books) || str(r.Quote_No),
+          amount: num(r.Total),
+          closing: '',
+          quoteId: str(r.ID),
+        }
+      })
+      .filter((d) => d.quoteId && (!words.length || words.every((w) => [d.name, d.reference, d.account, d.stage, String(d.amount)].join(' ').toLowerCase().includes(w))))
+      .sort((a, b) => Number(b.id) - Number(a.id))
+      .slice(0, 50)
+  }
   async function call(apiKey: CustomApiKey, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const api = CUSTOM_APIS[apiKey]
     const action = String(params.action ?? params.source ?? apiKey)
@@ -872,6 +905,9 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
       return list.length ? records(await call('projectConsole', { action: 'purchase_receives', po_ids: list })).map(toGoodsReceipt) : []
     },
     async listOpenDeals(page, search) {
+      // Page 1: cost analyses that already exist (Estimate_Report, latest versions) come first, read directly so they show
+      // whatever version of Widget.deal_estimate is in Creator; the function's own "existing" list is merged in.
+      const estimates = page === 1 ? costAnalyses(search).catch((e) => (console.warn('[project-console] Estimate_Report', e), [] as OpenDeal[])) : Promise.resolve([] as OpenDeal[])
       const body = await call('dealEstimate', { action: 'list', page, search })
       const deal = (d: Record<string, unknown>) => ({
         id: str(d.id),
@@ -884,7 +920,14 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
         ...(str(d.quote_id) ? { quoteId: str(d.quote_id) } : {}),
       })
       const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).map(deal)
-      return { deals: list(body.deals), more: bool(body.more), existing: list(body.existing) }
+      const seen = new Set<string>()
+      const existing = [...(await estimates), ...list(body.existing)].filter((d) => {
+        const k = d.quoteId || d.id
+        if (!k || seen.has(k)) return false
+        seen.add(k)
+        return true
+      })
+      return { deals: list(body.deals), more: bool(body.more), existing }
     },
     async createDealEstimate(dealId) {
       const body = await call('dealEstimate', { action: 'create', deal_id: dealId })

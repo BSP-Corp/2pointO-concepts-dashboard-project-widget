@@ -122,18 +122,18 @@ describe('Home — Projects (2.0 Concepts artifact)', () => {
     const box = await screen.findByRole('combobox', { name: 'Opportunity without a cost analysis' })
     await user.click(box) // the list opens at once — no typing needed
     const list = await screen.findByRole('listbox', { name: 'Opportunities without a cost analysis' })
-    await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(100))
+    await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(102))
     await expect(source.listOpenDeals(1, 'PR_26101')).resolves.toMatchObject({ deals: [{ name: 'Riyadh HQ — Meeting Rooms AV' }] })
     Object.defineProperties(list, { scrollHeight: { value: 4000, configurable: true }, clientHeight: { value: 300, configurable: true } })
     list.scrollTop = 3700
     fireEvent.scroll(list)
-    await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(200))
+    await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(202))
     await user.click(within(list).getByRole('option', { name: /Dubai Mall/ }))
     const ask = screen.getByRole('alertdialog', { name: 'Create cost analysis' })
     expect(ask).toHaveTextContent('Cost analysis for Dubai Mall — Digital Signage Refresh does not exist. Do you want to create one?')
     await user.click(within(ask).getByRole('button', { name: 'No' }))
     // No: nothing created, the lookup values show again
-    expect(within(screen.getByRole('listbox', { name: 'Opportunities without a cost analysis' })).getAllByRole('option')).toHaveLength(200)
+    expect(within(screen.getByRole('listbox', { name: 'Opportunities without a cost analysis' })).getAllByRole('option')).toHaveLength(202)
     expect(create).not.toHaveBeenCalled()
     await user.click(within(screen.getByRole('listbox', { name: 'Opportunities without a cost analysis' })).getByRole('option', { name: /Dubai Mall/ }))
     await user.click(within(screen.getByRole('alertdialog', { name: 'Create cost analysis' })).getByRole('button', { name: 'Yes' }))
