@@ -1,0 +1,656 @@
+map Widget.project_field(string quo_data)
+{
+	response = Map();
+	try
+	{
+		req = Map();
+		if(quo_data != null)
+		{
+			if(quo_data.trim() != "")
+			{
+				req = quo_data.trim().toMap();
+			}
+		}
+		action = ifnull(req.get("action"),"").toString();
+		pidText = ifnull(req.get("project_id"),"").toString().trim();
+		loginName = zoho.loginuser;
+		loginId = "";
+		loginRole = "";
+		loginList = Users[Email == zoho.loginuserid];
+		if(loginList.count() > 0)
+		{
+			loginId = loginList.ID.toString();
+			loginRole = ifnull(loginList.Role,"").toString();
+			if(ifnull(loginList.Name,"").toString() != "")
+			{
+				loginName = loginList.Name.toString();
+			}
+		}
+		svcId = "";
+		svcName = "";
+		paramList = Developer_Parameters[ID != 0];
+		if(paramList.count() > 0)
+		{
+			if(paramList.Service_Manager != null)
+			{
+				svcId = paramList.Service_Manager.toString();
+				svcList = Users[ID == paramList.Service_Manager];
+				if(svcList.count() > 0)
+				{
+					svcName = ifnull(svcList.Name,"").toString();
+				}
+			}
+		}
+		canConfirm = false;
+		if(svcId == "")
+		{
+			canConfirm = true;
+		}
+		else if(loginId == svcId)
+		{
+			canConfirm = true;
+		}
+		else if(loginRole == "Administrator")
+		{
+			canConfirm = true;
+		}
+		else if(loginRole == "Management")
+		{
+			canConfirm = true;
+		}
+		if(action == "dashboard")
+		{
+			today = zoho.currentdate;
+			monthStart = today.toStartOfMonth();
+			hourRows = List();
+			for each  dashWo in Work_Order[Work_Date >= monthStart && Work_Date <= today]
+			{
+				if(dashWo.Project != null)
+				{
+					dashTechName = "";
+					dashTechPhoto = "";
+					if(dashWo.Technician != null)
+					{
+						dashTechList = Users[ID == dashWo.Technician];
+						if(dashTechList.count() > 0)
+						{
+							dashTechName = ifnull(dashTechList.Name,"").toString();
+							dashTechPhoto = ifnull(dashTechList.Image,"").toString();
+						}
+					}
+					dashFraction = ifnull(dashWo.Day_Fraction,1);
+					hourRows.add({"Project_ID":dashWo.Project.toString(),"Technician":dashTechName,"Photo":dashTechPhoto,"Hours":dashFraction * 8});
+				}
+			}
+			dayNo = today.getDayOfWeek();
+			backDays = dayNo - 2;
+			if(dayNo == 1)
+			{
+				backDays = 6;
+			}
+			monday = today.subDay(backDays);
+			friday = monday.addDay(4);
+			techIds = List();
+			for each  techUser in Users[Role == "Site Supervisor / Installer" && Status == "Active"]
+			{
+				techIds.add(techUser.ID.toString());
+			}
+			utilText = "";
+			if(techIds.size() > 0)
+			{
+				booked = 0.0;
+				for each  weekWo in Work_Order[Work_Date >= monday && Work_Date <= friday]
+				{
+					if(weekWo.Technician != null)
+					{
+						if(techIds.contains(weekWo.Technician.toString()))
+						{
+							booked = booked + ifnull(weekWo.Day_Fraction,1);
+						}
+					}
+				}
+				utilText = (booked / (techIds.size() * 5) * 100).round(0).toString();
+			}
+			estProject = Map();
+			estRef = Map();
+			for each  estProj in Project[Accepted_Estimate != null]
+			{
+				estProject.put(estProj.Accepted_Estimate.toString(),estProj.ID.toString());
+				estRef.put(estProj.Accepted_Estimate.toString(),ifnull(estProj.Project_Reference,"").toString());
+			}
+			attention = List();
+			weekEnd = today.addDay(7);
+			for each  payRow in Payment_Milestone[Due_Date >= today && Due_Date <= weekEnd]
+			{
+				if(attention.size() < 20)
+				{
+					payRef = "";
+					payPid = "";
+					if(payRow.Project != null)
+					{
+						payPid = payRow.Project.toString();
+						payProjList = Project[ID == payRow.Project];
+						if(payProjList.count() > 0)
+						{
+							payRef = ifnull(payProjList.Project_Reference,"").toString();
+						}
+					}
+					payAmount = ifnull(payRow.AMOUNT,0).round(0);
+					attention.add({"tone":"amber","text":"Payment due this week · " + payRef + " " + ifnull(payRow.MILESTONES,"") + " " + ifnull(payRow.Percentage,0) + "% · AED " + payAmount,"project_id":payPid});
+				}
+			}
+			for each  scopeRow in Work_Package_Scope[Scope_Status != "Confirmed"]
+			{
+				if(scopeRow.Cost_Analysis != null)
+				{
+					scopeEst = scopeRow.Cost_Analysis.toString();
+					if(estProject.containKey(scopeEst))
+					{
+						if(attention.size() < 30)
+						{
+							attention.add({"tone":"amber","text":"Scope not signed off · " + estRef.get(scopeEst) + " " + ifnull(scopeRow.Work_Package_Code,""),"project_id":estProject.get(scopeEst)});
+						}
+					}
+				}
+			}
+			for each  shipRow in Shipment[Status == "Booked"]
+			{
+				if(shipRow.Cost_Analysis != null)
+				{
+					shipEst = shipRow.Cost_Analysis.toString();
+					if(estProject.containKey(shipEst))
+					{
+						if(attention.size() < 40)
+						{
+							shipEta = ifnull(shipRow.ETA,"").toString();
+							if(shipEta == "")
+							{
+								shipEta = "ETA not set";
+							}
+							attention.add({"tone":"blue","text":"Shipment arriving · " + ifnull(shipRow.Shipment_Ref,"") + " " + ifnull(shipRow.Mode,"") + " · " + shipEta,"project_id":estProject.get(shipEst)});
+						}
+					}
+				}
+			}
+			response = {"status":"success","hours":hourRows,"utilisation":utilText,"attention":attention};
+		}
+		else if(!pidText.isNumber())
+		{
+			response = {"status":"error","code":"INVALID","message":"Project ID is not valid"};
+		}
+		else
+		{
+			pid = pidText.toLong();
+			projRec = Project[ID == pid];
+			if(projRec.count() == 0)
+			{
+				response = {"status":"error","code":"NOT_FOUND","message":"Project not found"};
+			}
+			else if(action == "field")
+			{
+				estId = 0;
+				if(projRec.Accepted_Estimate != null)
+				{
+					estId = projRec.Accepted_Estimate;
+				}
+				budgetText = "";
+				if(projRec.Budget_Hours != null)
+				{
+					budgetText = projRec.Budget_Hours.toString();
+				}
+				techNames = Map();
+				woRows = List();
+				for each  woRec in Work_Order[Project == pid] sort by Work_Date
+				{
+					woTechId = "";
+					woTechName = "";
+					if(woRec.Technician != null)
+					{
+						woTechId = woRec.Technician.toString();
+						if(techNames.containKey(woTechId))
+						{
+							woTechName = techNames.get(woTechId);
+						}
+						else
+						{
+							woTechList = Users[ID == woRec.Technician];
+							if(woTechList.count() > 0)
+							{
+								woTechName = ifnull(woTechList.Name,"").toString();
+							}
+							techNames.put(woTechId,woTechName);
+						}
+					}
+					splitRows = List();
+					allocText = ifnull(woRec.Allocation_Text,"").toString().trim();
+					if(allocText.startsWith("["))
+					{
+						for each  allocItem in allocText.toJSONList()
+						{
+							allocMap = allocItem.toMap();
+							splitRows.add({"Work_Package":ifnull(allocMap.get("Work_Package"),""),"Task":ifnull(allocMap.get("Task"),""),"Percent":ifnull(allocMap.get("Percent"),0)});
+						}
+					}
+					woDate = "";
+					if(woRec.Work_Date != null)
+					{
+						woDate = woRec.Work_Date.toString("yyyy-MM-dd");
+					}
+					woRows.add({"ID":woRec.ID.toString(),"WO_No":ifnull(woRec.WO_No,""),"Work_Date":woDate,"Technician_ID":woTechId,"Technician":woTechName,"Work_Packages":ifnull(woRec.Work_Packages,""),"Tasks":ifnull(woRec.Tasks,""),"Booked_By":ifnull(woRec.Booked_By,""),"Status":ifnull(woRec.Status,"Draft"),"Confirmed_By":ifnull(woRec.Confirmed_By,""),"Day_Fraction":ifnull(woRec.Day_Fraction,1),"Split":splitRows});
+				}
+				logRows = List();
+				for each  logRec in Time_Log[Project == pid]
+				{
+					logWo = "";
+					if(logRec.Work_Order != null)
+					{
+						logWo = logRec.Work_Order.toString();
+					}
+					logTech = "";
+					if(logRec.Technician != null)
+					{
+						logTech = logRec.Technician.toString();
+					}
+					logDate = "";
+					if(logRec.Log_Date != null)
+					{
+						logDate = logRec.Log_Date.toString("yyyy-MM-dd");
+					}
+					logIn = "";
+					if(logRec.Check_In != null)
+					{
+						logIn = logRec.Check_In.toString("yyyy-MM-dd HH:mm:ss");
+					}
+					logOut = "";
+					if(logRec.Check_Out != null)
+					{
+						logOut = logRec.Check_Out.toString("yyyy-MM-dd HH:mm:ss");
+					}
+					logRows.add({"ID":logRec.ID.toString(),"Work_Order_ID":logWo,"Technician_ID":logTech,"Log_Date":logDate,"Check_In":logIn,"Check_Out":logOut,"Hours":ifnull(logRec.Hours,0),"Location":ifnull(logRec.Location,"")});
+				}
+				lineRows = List();
+				for each  stageLine in Costing_Lineitem[Project == pid || Cost_Analysis == estId]
+				{
+					shipsText = "";
+					if(stageLine.Ships_Via != null)
+					{
+						shipsText = stageLine.Ships_Via.toString();
+					}
+					lineRows.add({"ID":stageLine.ID.toString(),"Install_Stages":ifnull(stageLine.Install_Stages,""),"Ships_Via":shipsText});
+				}
+				scopeRows = List();
+				if(estId != 0)
+				{
+					for each  wpScope in Work_Package_Scope[Cost_Analysis == estId]
+					{
+						scopeOn = "";
+						if(wpScope.Confirmed_On != null)
+						{
+							scopeOn = wpScope.Confirmed_On.toString("yyyy-MM-dd");
+						}
+						scopeRows.add({"Code":ifnull(wpScope.Work_Package_Code,""),"Status":ifnull(wpScope.Scope_Status,""),"Discipline":ifnull(wpScope.Discipline,""),"Confirmed_By":ifnull(wpScope.Confirmed_By,""),"Confirmed_On":scopeOn});
+					}
+				}
+				response = {"status":"success","budget_hours":budgetText,"service_manager":svcName,"can_confirm":canConfirm,"work_orders":woRows,"time_logs":logRows,"lines":lineRows,"scopes":scopeRows};
+			}
+			else if(action == "wo_add")
+			{
+				techText = ifnull(req.get("technician_id"),"").toString().trim();
+				dateText = ifnull(req.get("date"),"").toString().trim();
+				onTeam = false;
+				for each  teamRow in projRec.Pro
+				{
+					if(teamRow.Team_Member != null)
+					{
+						if(teamRow.Team_Member.toString() == techText)
+						{
+							onTeam = true;
+						}
+					}
+				}
+				if(!techText.isNumber())
+				{
+					response = {"status":"error","code":"INVALID","message":"Technician is not valid"};
+				}
+				else if(!onTeam)
+				{
+					response = {"status":"error","code":"INVALID","message":"This person is not on the project team"};
+				}
+				else if(dateText.length() != 10)
+				{
+					response = {"status":"error","code":"INVALID","message":"Work date is not valid"};
+				}
+				else
+				{
+					workDate = dateText.toDate("yyyy-MM-dd");
+					dupCount = Work_Order[Project == pid && Technician == techText.toLong() && Work_Date == workDate].count();
+					if(dupCount > 0)
+					{
+						response = {"status":"error","code":"DUPLICATE","message":"This technician already has a work order on this day"};
+					}
+					else
+					{
+						dayCount = Work_Order[Work_Date == workDate].count() + 1;
+						dayNoText = dayCount.toString();
+						if(dayNoText.length() == 1)
+						{
+							dayNoText = "0" + dayNoText;
+						}
+						newWoId = insert into Work_Order
+						[
+							Added_User=zoho.loginuser
+							Project=pid
+							WO_No="WO-" + workDate.toString("MMdd") + "-" + dayNoText
+							Work_Date=workDate
+							Technician=techText.toLong()
+							Booked_By=loginName
+							Status="Draft"
+							Day_Fraction=1
+						];
+						response = {"status":"success","id":newWoId.toString()};
+					}
+				}
+			}
+			else if(action == "wo_confirm")
+			{
+				idList = ifnull(req.get("ids"),List());
+				confirmError = "";
+				if(!canConfirm)
+				{
+					confirmError = "Only " + svcName + " (service manager) can confirm work orders";
+				}
+				if(confirmError == "")
+				{
+					for each  confirmId in idList
+					{
+						confirmText = confirmId.toString();
+						if(confirmText.isNumber())
+						{
+							confirmWo = Work_Order[ID == confirmText.toLong() && Project == pid];
+							if(confirmWo.count() > 0)
+							{
+								confirmWo.Status="Confirmed";
+								confirmWo.Confirmed_By=loginName;
+								confirmWo.Confirmed_On=zoho.currenttime;
+							}
+							else
+							{
+								confirmError = "Work order not found";
+							}
+						}
+						else
+						{
+							confirmError = "Work order not found";
+						}
+					}
+				}
+				if(confirmError == "")
+				{
+					response = {"status":"success"};
+				}
+				else
+				{
+					response = {"status":"error","code":"INVALID","message":confirmError};
+				}
+			}
+			else if(action == "wo_split")
+			{
+				splitWoText = ifnull(req.get("wo_id"),"").toString();
+				splitIn = ifnull(req.get("split"),List());
+				splitError = "";
+				splitTotal = 0;
+				splitClean = List();
+				wpNames = List();
+				taskNames = List();
+				if(splitIn.size() == 0)
+				{
+					splitError = "Add at least one work package";
+				}
+				for each  splitItem in splitIn
+				{
+					splitWp = ifnull(splitItem.get("Work_Package"),"").toString().trim();
+					splitTask = ifnull(splitItem.get("Task"),"").toString().trim();
+					splitPctText = ifnull(splitItem.get("Percent"),"").toString().trim();
+					if(splitWp == "")
+					{
+						splitError = "Each line needs a work package";
+					}
+					else if(!splitPctText.isNumber())
+					{
+						splitError = "Each line needs a % between 0 and 100";
+					}
+					else
+					{
+						splitPct = splitPctText.toDecimal();
+						if(splitPct < 0)
+						{
+							splitError = "Each line needs a % between 0 and 100";
+						}
+						else if(splitPct > 100)
+						{
+							splitError = "Each line needs a % between 0 and 100";
+						}
+						else
+						{
+							splitTotal = splitTotal + splitPct;
+							splitClean.add({"Work_Package":splitWp,"Task":splitTask,"Percent":splitPct});
+							if(!wpNames.contains(splitWp))
+							{
+								wpNames.add(splitWp);
+							}
+							if(splitIn.size() > 1)
+							{
+								taskNames.add(splitTask + " " + splitPct + "%");
+							}
+							else
+							{
+								taskNames.add(splitTask);
+							}
+						}
+					}
+				}
+				if(splitError == "")
+				{
+					if(splitTotal.round(0) != 100)
+					{
+						splitError = "The split must add up to 100%";
+					}
+				}
+				if(splitError == "")
+				{
+					if(!splitWoText.isNumber())
+					{
+						splitError = "Work order not found";
+					}
+				}
+				if(splitError == "")
+				{
+					splitWo = Work_Order[ID == splitWoText.toLong() && Project == pid];
+					if(splitWo.count() == 0)
+					{
+						splitError = "Work order not found";
+					}
+					else
+					{
+						wpText = wpNames.toString(", ");
+						taskText = taskNames.toString(", ");
+						if(taskText.length() > 2000)
+						{
+							taskText = taskText.subString(0,2000);
+						}
+						splitWo.Allocation_Text=splitClean.toString();
+						splitWo.Work_Packages=wpText;
+						splitWo.Tasks=taskText;
+					}
+				}
+				if(splitError == "")
+				{
+					response = {"status":"success"};
+				}
+				else
+				{
+					response = {"status":"error","code":"INVALID","message":splitError};
+				}
+			}
+			else if(action == "check_in")
+			{
+				inWoText = ifnull(req.get("wo_id"),"").toString();
+				inLocation = ifnull(req.get("location"),"").toString().trim();
+				if(inLocation.length() > 255)
+				{
+					inLocation = inLocation.subString(0,255);
+				}
+				if(!inWoText.isNumber())
+				{
+					response = {"status":"error","code":"NOT_FOUND","message":"Work order not found"};
+				}
+				else
+				{
+					inWo = Work_Order[ID == inWoText.toLong() && Project == pid];
+					if(inWo.count() == 0)
+					{
+						response = {"status":"error","code":"NOT_FOUND","message":"Work order not found"};
+					}
+					else if(ifnull(inWo.Status,"") != "Confirmed")
+					{
+						response = {"status":"error","code":"INVALID","message":"Confirm the work order before checking in"};
+					}
+					else if(inWo.Work_Date != zoho.currentdate)
+					{
+						response = {"status":"error","code":"INVALID","message":"Check in only on the work order day"};
+					}
+					else
+					{
+						openCount = Time_Log[Work_Order == inWo.ID && Check_Out == null].count();
+						if(openCount > 0)
+						{
+							response = {"status":"error","code":"INVALID","message":"Already checked in"};
+						}
+						else
+						{
+							newLogId = insert into Time_Log
+							[
+								Added_User=zoho.loginuser
+								Project=pid
+								Work_Order=inWo.ID
+								Technician=inWo.Technician
+								Log_Date=zoho.currentdate
+								Check_In=zoho.currenttime
+								Location=inLocation
+								Hours=0
+							];
+							response = {"status":"success","id":newLogId.toString()};
+						}
+					}
+				}
+			}
+			else if(action == "check_out")
+			{
+				outWoText = ifnull(req.get("wo_id"),"").toString();
+				if(!outWoText.isNumber())
+				{
+					response = {"status":"error","code":"NOT_FOUND","message":"Work order not found"};
+				}
+				else
+				{
+					openLog = Time_Log[Work_Order == outWoText.toLong() && Project == pid && Check_Out == null];
+					if(openLog.count() == 0)
+					{
+						response = {"status":"error","code":"INVALID","message":"Not checked in"};
+					}
+					else
+					{
+						outTime = zoho.currenttime;
+						outHours = ((outTime.toLong() - openLog.Check_In.toLong()) / 3600000.0).round(2);
+						if(outHours < 0)
+						{
+							outHours = 0;
+						}
+						openLog.Check_Out=outTime;
+						openLog.Hours=outHours;
+						response = {"status":"success","hours":outHours};
+					}
+				}
+			}
+			else if(action == "line_stage")
+			{
+				lineText = ifnull(req.get("line_id"),"").toString();
+				stageText = ifnull(req.get("stages"),"").toString().trim();
+				stageParts = stageText.toList(",");
+				stageOk = true;
+				if(stageParts.size() != 7)
+				{
+					stageOk = false;
+				}
+				for each  stagePart in stageParts
+				{
+					stageValue = stagePart.trim();
+					if(stageValue != "-1")
+					{
+						if(stageValue != "0")
+						{
+							if(stageValue != "1")
+							{
+								if(stageValue != "2")
+								{
+									stageOk = false;
+								}
+							}
+						}
+					}
+				}
+				if(!lineText.isNumber())
+				{
+					response = {"status":"error","code":"NOT_FOUND","message":"Line not found on this project"};
+				}
+				else if(!stageOk)
+				{
+					response = {"status":"error","code":"INVALID","message":"Stages are not valid"};
+				}
+				else
+				{
+					stageRec = Costing_Lineitem[ID == lineText.toLong()];
+					onProject = false;
+					if(stageRec.count() > 0)
+					{
+						if(stageRec.Project != null)
+						{
+							if(stageRec.Project.toString() == pid.toString())
+							{
+								onProject = true;
+							}
+						}
+						if(stageRec.Cost_Analysis != null)
+						{
+							if(projRec.Accepted_Estimate != null)
+							{
+								if(stageRec.Cost_Analysis.toString() == projRec.Accepted_Estimate.toString())
+								{
+									onProject = true;
+								}
+							}
+						}
+					}
+					if(!onProject)
+					{
+						response = {"status":"error","code":"NOT_FOUND","message":"Line not found on this project"};
+					}
+					else
+					{
+						stageRec.Install_Stages=stageText;
+						response = {"status":"success"};
+					}
+				}
+			}
+			else
+			{
+				response = {"status":"error","code":"INVALID","message":"Unknown action: " + action};
+			}
+		}
+	}
+	catch (e)
+	{
+		response = {"status":"error","code":"EXCEPTION","message":e.toString()};
+	}
+	return response;
+}

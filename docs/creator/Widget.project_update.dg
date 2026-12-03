@@ -9,14 +9,20 @@ map Widget.project_update(string quo_data)
 		{
 			itemName = ifnull(data.get("Task_Name"),"").toString().trim();
 			itemStatus = ifnull(data.get("Status"),"Active").toString();
-			itemStatusList = {"Active","Inactive"};
 			itemIdText = ifnull(data.get("ID"),"").toString();
-			itemId = 0;
-			if(itemIdText.isNumber())
+			if(!itemIdText.isNumber())
 			{
-				itemId = itemIdText.toLong();
+				itemIdText = "0";
 			}
-			itemDupes = Project_Registration_Task_List[Task_Name == itemName && ID != itemId].count();
+			itemId = itemIdText.toLong();
+			itemDupes = 0;
+			for each  dupItemRec in Project_Registration_Task_List[Task_Name == itemName]
+			{
+				if(dupItemRec.ID.toString() != itemIdText)
+				{
+					itemDupes = itemDupes + 1;
+				}
+			}
 			if(itemName == "")
 			{
 				response = {"status":"error","code":"INVALID","message":"Task Name is required"};
@@ -25,7 +31,7 @@ map Widget.project_update(string quo_data)
 			{
 				response = {"status":"error","code":"INVALID","message":"Task Name is longer than 255 characters"};
 			}
-			else if(!itemStatusList.contains(itemStatus))
+			else if(itemStatus != "Active" && itemStatus != "Inactive")
 			{
 				response = {"status":"error","code":"INVALID","message":"Status must be Active or Inactive"};
 			}
@@ -33,7 +39,7 @@ map Widget.project_update(string quo_data)
 			{
 				response = {"status":"error","code":"DUPLICATE","message":"This item is already in the list"};
 			}
-			else if(itemId > 0)
+			else if(itemIdText != "0")
 			{
 				itemRec = Project_Registration_Task_List[ID == itemId];
 				if(itemRec.count() == 0)
@@ -44,7 +50,7 @@ map Widget.project_update(string quo_data)
 				{
 					itemRec.Task_Name=itemName;
 					itemRec.Status=itemStatus;
-					response = {"status":"success","id":itemRec.ID.toString()};
+					response = {"status":"success","id":itemIdText};
 				}
 			}
 			else

@@ -1,10 +1,10 @@
 // Demo data source for running outside Creator. Holds Creator-shaped records (seed.ts), reuses the Zoho mappers and
 // applies the same rules as the Deluge functions, so every screen behaves the same on demo and live data.
 import { ADDRESS_PARTS, LOOKUPS, PROJECT_FORM, type LookupSource } from '@/config/projectForm'
-import { DIVISIONS, FIELDS, PAGES } from '@/config/zoho'
+import { DIVISIONS, FIELDS, PAGES, TECHNICIAN_ROLES } from '@/config/zoho'
 import { KICKOFF_STAGE, kickoffMissing } from '@/features/project/kickoff'
-import type { CreatorRecord, Option, ProjectKey, TeamRowInput } from '@/types/domain'
-import { buildMilestones, isDone, isTaskList, lineDelivered, localToday } from '@/features/project/model'
+import type { CreatorRecord, Option, ProjectKey, TeamRowInput, TimeLog, WorkOrder } from '@/types/domain'
+import { addDays, buildMilestones, isDone, isTaskList, lineDelivered, localToday } from '@/features/project/model'
 import { isComplete, riskScore, riskSeverity, severityOf } from '@/features/risk/calc'
 import type { DataSource } from './types'
 import * as seed from './seed'
@@ -32,7 +32,71 @@ import {
   toTask,
 } from './zohoSource'
 
+/** Field work (forms Work_Order, Time_Log; Project.Budget_Hours; Costing_Lineitem.Install_Stages) */
+interface FieldDb {
+  workOrders: (WorkOrder & { projectId: string })[]
+  logs: (TimeLog & { projectId: string })[]
+  stages: Record<string, number[]>
+  budget: Record<string, number>
+}
+/** Demo field work around today: project 1001's technicians, work orders for the next days, today's check-in */
+export function seedField(today = localToday()): FieldDb {
+  const tech = { raf: ['8200', 'Rafaqat Mustafa'], ras: ['8300', 'Rasheed Aliyu'], hos: ['8400', 'Hossam Hosny'] } as Record<string, [string, string]>
+  const md = (iso: string) => iso.slice(5, 7) + iso.slice(8, 10)
+  const count: Record<string, number> = {}
+  const wo = (k: string, d: number, status: 'Draft' | 'Confirmed', split: WorkOrder['split'], fraction = 1): WorkOrder & { projectId: string } => {
+    const date = addDays(today, d)
+    count[date] = (count[date] ?? 0) + 1
+    return {
+      projectId: '1001',
+      id: `wo-${k}-${d}`,
+      no: `WO-${md(date)}-${String(count[date]).padStart(2, '0')}`,
+      date,
+      technicianId: tech[k][0],
+      technician: tech[k][1],
+      workPackages: [...new Set(split.map((x) => x.wp))].join(', '),
+      tasks: split.map((x) => (split.length > 1 ? `${x.task} ${x.pct}%` : x.task)).join(', '),
+      bookedBy: 'Prashant Bakde',
+      status,
+      confirmedBy: status === 'Confirmed' ? 'Pankaj Chowdhary' : '',
+      dayFraction: fraction,
+      split,
+    }
+  }
+  const workOrders = [
+    wo('raf', -3, 'Confirmed', [{ wp: 'AV02', task: 'Mounts & Brackets', pct: 100 }]),
+    wo('ras', -2, 'Confirmed', [{ wp: 'AV02', task: 'Mounts & Brackets', pct: 100 }]),
+    wo('raf', -1, 'Confirmed', [{ wp: 'AV02', task: 'AV02 – Installation', pct: 100 }], 0.5),
+    wo('raf', 0, 'Confirmed', [
+      { wp: 'AV02', task: 'Mounts & Brackets', pct: 70 },
+      { wp: 'AV04', task: 'AV04 – Installation', pct: 30 },
+    ]),
+    wo('ras', 0, 'Draft', [{ wp: 'AV02', task: 'AV02 – Configuration', pct: 100 }]),
+    wo('raf', 1, 'Draft', [{ wp: 'AV04', task: 'AV04 – Installation', pct: 100 }]),
+    wo('hos', 1, 'Draft', [{ wp: 'AV02', task: 'AV02 – Configuration', pct: 100 }]),
+    wo('ras', 2, 'Confirmed', [{ wp: 'AV02', task: 'AV02 – Configuration', pct: 100 }]),
+    wo('raf', 3, 'Confirmed', [
+      { wp: 'AV02', task: 'AV02 – Configuration', pct: 50 },
+      { wp: 'AV04', task: 'AV04 – Installation', pct: 50 },
+    ]),
+  ]
+  const log = (w: WorkOrder & { projectId: string }, inAt: string, outAt: string, hours: number): TimeLog & { projectId: string } => ({
+    projectId: '1001',
+    id: `log-${w.id}`,
+    workOrderId: w.id,
+    technicianId: w.technicianId,
+    date: w.date,
+    checkIn: `${w.date} ${inAt}`,
+    checkOut: outAt ? `${w.date} ${outAt}` : '',
+    hours,
+    location: '25.2048, 55.2708',
+  })
+  const logs = [log(workOrders[0], '08:00:00', '16:30:00', 8.5), log(workOrders[1], '08:15:00', '17:45:00', 9.5), log(workOrders[2], '08:00:00', '12:00:00', 4), log(workOrders[3], '08:05:00', '', 0)]
+  return { workOrders, logs, stages: {}, budget: { '1001': 64 } }
+}
+
 interface MockDb {
+  field?: FieldDb
   projects: CreatorRecord[]
   costingLines: CreatorRecord[]
   boq: CreatorRecord[]
@@ -125,6 +189,7 @@ const freshDb = (): MockDb =>
     deliveryNotes: seed.seedDeliveryNotes,
     payments: seed.seedPayments,
     serials: [] as string[],
+    field: seedField(),
   })
 
 function loadDb(persist: boolean): MockDb {
@@ -326,6 +391,11 @@ export function createMockSource({ latencyMs = 150, persist = true, canEdit = tr
         Changed_On: stamp,
       })
     }
+  }
+  const fieldDb = () => (db.field ??= seedField())
+  const nowStamp = () => {
+    const d = new Date()
+    return `${localToday(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
   }
   const teamIds = (p: CreatorRecord) => ((p.Pro as CreatorRecord[] | undefined) ?? []).map((r) => lookupId(r.Team_Member))
   const linesOf = (p: CreatorRecord) => byKey(db.costingLines, { id: String(p.ID), estimateId: lookupId(p.Accepted_Estimate) }, FIELDS.costingLine.project, FIELDS.costingLine.estimate)
@@ -1436,5 +1506,145 @@ export function createMockSource({ latencyMs = 150, persist = true, canEdit = tr
       })
     },
     listOptions: (source: LookupSource) => delay(`listOptions:${source.key}`, () => options(source.key).sort((a, b) => a.label.localeCompare(b.label))),
+    getFieldData: (projectId) =>
+      delay('getFieldData', () => {
+        const f = fieldDb()
+        const p = db.projects.find((x) => String(x.ID) === projectId)
+        if (!p) throw new Error('Project not found')
+        const lineIds = new Set(linesOf(p).map((l) => String(l.ID)))
+        const shipsVia: Record<string, string> = {}
+        for (const l of linesOf(p)) if (str(l.Ships_Via)) shipsVia[String(l.ID)] = str(l.Ships_Via)
+        return {
+          budgetHours: f.budget[projectId] ?? null,
+          serviceManager: 'Pankaj Chowdhary',
+          canConfirm: true,
+          workOrders: f.workOrders.filter((w) => w.projectId === projectId).map(({ projectId: _p, ...w }) => w),
+          logs: f.logs.filter((l) => l.projectId === projectId).map(({ projectId: _p, ...l }) => l),
+          stages: Object.fromEntries(Object.entries(f.stages).filter(([id]) => lineIds.has(id))),
+          shipsVia,
+          scopes:
+            projectId === '1001'
+              ? [
+                  { code: 'AV02', status: 'Confirmed', discipline: 'Digital Signage', confirmedBy: 'Client', confirmedOn: addDays(localToday(), -20) },
+                  { code: 'AV03', status: 'Draft', discipline: 'Digital Signage', confirmedBy: '', confirmedOn: '' },
+                  { code: 'AV04', status: 'Confirmed', discipline: 'Digital Signage', confirmedBy: 'Client', confirmedOn: addDays(localToday(), -20) },
+                ]
+              : [],
+        }
+      }),
+    addWorkOrder: (projectId, technicianId, date) =>
+      delay('addWorkOrder', () => {
+        const f = fieldDb()
+        const p = db.projects.find((x) => String(x.ID) === projectId)
+        if (!p) throw new Error('Project not found')
+        if (!teamIds(p).includes(technicianId)) throw new Error('This person is not on the project team')
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Work date is not valid')
+        if (f.workOrders.some((w) => w.projectId === projectId && w.technicianId === technicianId && w.date === date)) throw new Error('This technician already has a work order on this day')
+        const u = seed.seedUsers.find((x) => String(x.ID) === technicianId)
+        const n = f.workOrders.filter((w) => w.date === date).length + 1
+        const id = `wo-${Date.now()}`
+        f.workOrders.push({
+          projectId,
+          id,
+          no: `WO-${date.slice(5, 7)}${date.slice(8, 10)}-${String(n).padStart(2, '0')}`,
+          date,
+          technicianId,
+          technician: str(u?.Name),
+          workPackages: '',
+          tasks: '',
+          bookedBy: 'Prashant Bakde',
+          status: 'Draft',
+          confirmedBy: '',
+          dayFraction: 1,
+          split: [],
+        })
+        save()
+        return { id }
+      }),
+    confirmWorkOrders: (projectId, ids) =>
+      delay('confirmWorkOrders', () => {
+        const list = fieldDb().workOrders.filter((w) => w.projectId === projectId && ids.includes(w.id))
+        if (list.length !== ids.length) throw new Error('Work order not found')
+        for (const w of list) Object.assign(w, { status: 'Confirmed', confirmedBy: 'Pankaj Chowdhary' })
+        save()
+      }),
+    saveWorkOrderSplit: (projectId, workOrderId, split) =>
+      delay('saveWorkOrderSplit', () => {
+        const w = fieldDb().workOrders.find((x) => x.projectId === projectId && x.id === workOrderId)
+        if (!w) throw new Error('Work order not found')
+        if (split.length === 0) throw new Error('Add at least one work package')
+        if (split.some((x) => !x.wp.trim() || !(x.pct >= 0 && x.pct <= 100))) throw new Error('Each line needs a work package and a % between 0 and 100')
+        if (Math.round(split.reduce((t, x) => t + x.pct, 0)) !== 100) throw new Error('The split must add up to 100%')
+        Object.assign(w, {
+          split,
+          workPackages: [...new Set(split.map((x) => x.wp))].join(', '),
+          tasks: split.map((x) => (split.length > 1 ? `${x.task} ${x.pct}%` : x.task)).join(', '),
+        })
+        save()
+      }),
+    checkIn: (projectId, workOrderId, location) =>
+      delay('checkIn', () => {
+        const f = fieldDb()
+        const w = f.workOrders.find((x) => x.projectId === projectId && x.id === workOrderId)
+        if (!w) throw new Error('Work order not found')
+        if (w.status !== 'Confirmed') throw new Error('Confirm the work order before checking in')
+        if (w.date !== localToday()) throw new Error('Check in only on the work order day')
+        if (f.logs.some((l) => l.workOrderId === w.id && !l.checkOut)) throw new Error('Already checked in')
+        f.logs.push({ projectId, id: `log-${Date.now()}`, workOrderId: w.id, technicianId: w.technicianId, date: w.date, checkIn: nowStamp(), checkOut: '', hours: 0, location })
+        save()
+      }),
+    checkOut: (projectId, workOrderId) =>
+      delay('checkOut', () => {
+        const open = fieldDb().logs.find((l) => l.projectId === projectId && l.workOrderId === workOrderId && !l.checkOut)
+        if (!open) throw new Error('Not checked in')
+        const out = nowStamp()
+        open.checkOut = out
+        open.hours = Math.max(0, Math.round(((Date.parse(out.replace(' ', 'T')) - Date.parse(open.checkIn.replace(' ', 'T'))) / 3_600_000) * 100) / 100)
+        save()
+      }),
+    saveLineStages: (projectId, lineId, stages) =>
+      delay('saveLineStages', () => {
+        const p = db.projects.find((x) => String(x.ID) === projectId)
+        if (!p || !linesOf(p).some((l) => String(l.ID) === lineId)) throw new Error('Line not found on this project')
+        if (stages.length !== 7 || stages.some((n) => !Number.isInteger(n) || n < -1 || n > 2)) throw new Error('Stages are not valid')
+        fieldDb().stages[lineId] = stages
+        save()
+      }),
+    getDashboardField: () =>
+      delay('getDashboardField', () => {
+        const f = fieldDb()
+        const today = localToday()
+        const monthStart = `${today.slice(0, 8)}01`
+        const hours: Record<string, { name: string; hours: number }[]> = {}
+        for (const w of f.workOrders) {
+          if (w.date < monthStart || w.date > today) continue
+          const list = (hours[w.projectId] ??= [])
+          const at = list.find((x) => x.name === w.technician)
+          if (at) at.hours += w.dayFraction * 8
+          else list.push({ name: w.technician, hours: w.dayFraction * 8 })
+        }
+        const techs = seed.seedUsers.filter((u) => TECHNICIAN_ROLES.includes(str(u.Role)) && u.Status === 'Active').map((u) => String(u.ID))
+        const dow = (new Date(`${today}T00:00:00`).getDay() + 6) % 7
+        const monday = addDays(today, -dow)
+        const friday = addDays(monday, 4)
+        const booked = f.workOrders.filter((w) => techs.includes(w.technicianId) && w.date >= monday && w.date <= friday).reduce((t, w) => t + w.dayFraction, 0)
+        const p1 = db.projects.find((x) => String(x.ID) === '1001')
+        const ref = str(p1?.Project_Reference)
+        return {
+          hours,
+          utilisation: techs.length ? Math.round((booked / (techs.length * 5)) * 100) : null,
+          attention: p1
+            ? [
+                { tone: 'amber' as const, text: `Payment due this week · ${ref} Delivery 40% · AED 74,600`, projectId: '1001' },
+                { tone: 'amber' as const, text: `Scope not signed off · ${ref} AV03`, projectId: '1001' },
+                {
+                  tone: 'blue' as const,
+                  text: `Shipment arriving · SH-02 Courier · ${new Date(`${addDays(today, 3)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`,
+                  projectId: '1001',
+                },
+              ]
+            : [],
+        }
+      }),
   }
 }

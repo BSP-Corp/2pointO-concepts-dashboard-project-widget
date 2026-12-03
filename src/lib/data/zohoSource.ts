@@ -1,11 +1,15 @@
 // Zoho Creator Widget SDK (v2) data source — runs only inside Creator (SDK loaded in index.html).
 // No direct record CRUD: every read/update calls a Creator custom function through its Custom API (docs/CUSTOM_FUNCTIONS.md).
+import { rememberPhoto } from '@/lib/photos'
 import { fileBlob } from '@/features/console/openFile'
 import { CREATOR_FILES, CUSTOM_APIS, FIELDS, REPORTS, TASK_FILE_FIELD, ZOHO_APP, type CustomApiKey } from '@/config/zoho'
 import type { LookupSource } from '@/config/projectForm'
 import type {
   ActivityEntry,
   BoqLine,
+  DashboardField,
+  FieldData,
+  WorkOrder,
   CostingLine,
   CreatorRecord,
   Dashboard,
@@ -522,6 +526,8 @@ export function toDetails(o: Record<string, unknown>): ProjectDetails {
   const c = (o.customer ?? {}) as Record<string, unknown>
   const w = (o.owner ?? {}) as Record<string, unknown>
   const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : [])
+  rememberPhoto(w.Name, w.Photo)
+  for (const x of list(o.team)) rememberPhoto(x.Name, x.Photo)
   return {
     customer: c.ID ? { id: str(c.ID), name: str(c.Customer_Name), email: str(c.Email), phone: str(c.Phone_Number), mobile: str(c.Mobile), address: str(c.Address) } : null,
     contacts: list(o.contacts).map((x) => ({ id: str(x.ID), name: str(x.Name), email: str(x.Email), phone: str(x.Work_Phone), mobile: str(x.Mobile), designation: str(x.Designation) })),
@@ -607,7 +613,7 @@ export function toDashboard(o: Record<string, unknown>): Dashboard {
       total: num(e.Total),
       projectId: str(e.project_id),
     })),
-    user: str(o.user),
+    user: (rememberPhoto(o.user, o.user_photo), (Array.isArray(o.user_photos) ? (o.user_photos as Record<string, unknown>[]) : []).forEach((x) => rememberPhoto(x.Name, x.Photo)), str(o.user)),
     usersTotal: num(o.users_total),
     usersActive: num(o.users_active),
     usersAssigned: num(o.users_assigned),
@@ -641,6 +647,80 @@ const attachmentsOf = (v: unknown): string[] =>
     .map((x) => x.trim())
     .filter(Boolean)
 const records = (body: Record<string, unknown>) => (Array.isArray(body.records) ? (body.records as CreatorRecord[]) : [])
+
+const rows = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : [])
+/** "2,1,0,…" → 7 stage states; anything that is not 7 numbers between -1 and 2 → undefined (not saved) */
+export const parseStages = (v: unknown): number[] | undefined => {
+  const parts = str(v)
+    .split(',')
+    .map((x) => Number(x.trim()))
+  return parts.length === 7 && parts.every((n) => Number.isInteger(n) && n >= -1 && n <= 2) ? parts : undefined
+}
+/** Widget.project_field (field) response → FieldData */
+export function toFieldData(b: Record<string, unknown>): FieldData {
+  const stages: Record<string, number[]> = {}
+  const shipsVia: Record<string, string> = {}
+  for (const r of rows(b.lines)) {
+    const st = parseStages(r.Install_Stages)
+    if (st) stages[str(r.ID)] = st
+    if (str(r.Ships_Via)) shipsVia[str(r.ID)] = str(r.Ships_Via)
+  }
+  const budget = str(b.budget_hours)
+  return {
+    budgetHours: budget === '' ? null : num(budget),
+    serviceManager: str(b.service_manager),
+    canConfirm: bool(b.can_confirm),
+    workOrders: rows(b.work_orders).map((w): WorkOrder => ({
+      id: str(w.ID),
+      no: str(w.WO_No),
+      date: str(w.Work_Date),
+      technicianId: str(w.Technician_ID),
+      technician: str(w.Technician),
+      workPackages: str(w.Work_Packages),
+      tasks: str(w.Tasks),
+      bookedBy: str(w.Booked_By),
+      status: str(w.Status) === 'Confirmed' ? 'Confirmed' : 'Draft',
+      confirmedBy: str(w.Confirmed_By),
+      dayFraction: num(w.Day_Fraction) || 1,
+      split: rows(w.Split).map((x) => ({ wp: str(x.Work_Package), task: str(x.Task), pct: num(x.Percent) })),
+    })),
+    logs: rows(b.time_logs).map((l) => ({
+      id: str(l.ID),
+      workOrderId: str(l.Work_Order_ID),
+      technicianId: str(l.Technician_ID),
+      date: str(l.Log_Date),
+      checkIn: str(l.Check_In),
+      checkOut: str(l.Check_Out),
+      hours: num(l.Hours),
+      location: str(l.Location),
+    })),
+    stages,
+    shipsVia,
+    scopes: rows(b.scopes).map((x) => ({ code: str(x.Code), status: str(x.Status), discipline: str(x.Discipline), confirmedBy: str(x.Confirmed_By), confirmedOn: str(x.Confirmed_On) })),
+  }
+}
+/** Widget.project_field (dashboard) response → DashboardField */
+export function toDashboardField(b: Record<string, unknown>): DashboardField {
+  const hours: DashboardField['hours'] = {}
+  for (const r of rows(b.hours)) {
+    const id = str(r.Project_ID)
+    const name = str(r.Technician)
+    if (!id || !name) continue
+    rememberPhoto(name, r.Photo)
+    const list = (hours[id] ??= [])
+    const at = list.find((x) => x.name === name)
+    if (at) at.hours += num(r.Hours)
+    else list.push({ name, hours: num(r.Hours) })
+  }
+  const u = str(b.utilisation)
+  return {
+    hours,
+    utilisation: u === '' ? null : Math.round(num(u)),
+    attention: rows(b.attention)
+      .map((a) => ({ tone: (['red', 'amber', 'blue'].includes(str(a.tone)) ? str(a.tone) : 'blue') as 'red' | 'amber' | 'blue', text: str(a.text), projectId: str(a.project_id) }))
+      .filter((a) => a.text),
+  }
+}
 
 /** Thrown when Creator answers NOT_FOUND (deleted project, wrong ID). */
 export class NotFoundError extends Error {}
@@ -701,7 +781,11 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
     let res: unknown
     try {
       const cfg = api.method === 'GET' ? { query_params: `${api.param}=${encodeURIComponent(value)}` } : { payload: { [api.param]: value } }
-      res = await sdk.DATA.invokeCustomApi({ api_name: api.name, http_method: api.method, ...cfg })
+      // Never wait forever: a Custom API that does not answer (missing / not re-saved / CRM connection stuck) becomes an error.
+      res = await Promise.race([
+        sdk.DATA.invokeCustomApi({ api_name: api.name, http_method: api.method, ...cfg }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`no answer in 30 s — check the Custom API ${api.name} (${api.fn}) in Creator`)), 30_000)),
+      ])
     } catch (e) {
       console.error('[project-console]', api.fn, action, { params, error: e })
       throw new Error(`${api.name} (${action}): ${errorText(e)}`)
@@ -714,6 +798,19 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
     if (/^Unknown action/i.test(str(body.message)))
       throw new Error(`${api.fn} in Creator does not support "${action}" yet — paste docs/creator/${api.fn}.dg into the function, save, then re-save the Custom API ${api.name}.`)
     throw new Error(str(body.message) || `${api.fn} (${action}): ${str(body.code) || 'unexpected response'}`)
+  }
+  /** Widget.project_field: until the Custom API exists in Creator, say how to set it up (docs/Creator_Field_Work_Setup.pdf) */
+  const fieldCall = async (params: Record<string, unknown>) => {
+    try {
+      return await call('projectField', params)
+    } catch (e) {
+      if (
+        /Widget_Project_Field \((field|dashboard)\)/.test(errorText(e)) &&
+        /not\s*found|invalid|does\s*n[o']?t\s*exist|doesn.t exist|no such|404|unknown api|check the custom api/i.test(errorText(e))
+      )
+        throw new NotConfiguredError('Field work (Work_Order, Time_Log)')
+      throw e
+    }
   }
   const keyParams = (action: string, key: ProjectKey) => ({ action, project_id: key.id, estimate_id: key.estimateId ?? '', reference: key.reference ?? '' })
   const getRecord = async (id: string) => {
@@ -1101,6 +1198,31 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
         }))
         .filter((o) => o.label)
         .sort((a, b) => (source.key === 'vendors' ? a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) : 0))
+    },
+    async getFieldData(projectId) {
+      return toFieldData(await fieldCall({ action: 'field', project_id: projectId }))
+    },
+    async addWorkOrder(projectId, technicianId, date) {
+      const r = await fieldCall({ action: 'wo_add', project_id: projectId, technician_id: technicianId, date })
+      return { id: str(r.id) }
+    },
+    async confirmWorkOrders(projectId, ids) {
+      await fieldCall({ action: 'wo_confirm', project_id: projectId, ids })
+    },
+    async saveWorkOrderSplit(projectId, workOrderId, split) {
+      await fieldCall({ action: 'wo_split', project_id: projectId, wo_id: workOrderId, split: split.map((x) => ({ Work_Package: x.wp, Task: x.task, Percent: x.pct })) })
+    },
+    async checkIn(projectId, workOrderId, location) {
+      await fieldCall({ action: 'check_in', project_id: projectId, wo_id: workOrderId, location })
+    },
+    async checkOut(projectId, workOrderId) {
+      await fieldCall({ action: 'check_out', project_id: projectId, wo_id: workOrderId })
+    },
+    async saveLineStages(projectId, lineId, stages) {
+      await fieldCall({ action: 'line_stage', project_id: projectId, line_id: lineId, stages: stages.join(',') })
+    },
+    async getDashboardField() {
+      return toDashboardField(await fieldCall({ action: 'dashboard' }))
     },
   }
 }

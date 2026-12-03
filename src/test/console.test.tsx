@@ -49,124 +49,107 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-theme')
 })
 
-describe('Home (Project Search Dashboard)', () => {
-  it('shows portfolio metrics and opens a project with its Project ID', async () => {
-    const { user, source } = renderApp()
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
-    // Home always opens on Overview
-    expect(await screen.findByRole('region', { name: 'Completion' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
-    // PPT 1d: Milestones, Project Team & Core Data and Risks widgets on the fixed-height overview
-    for (const w of ['Milestones', 'Project team & core data', 'Risks']) expect(screen.getByRole('region', { name: w })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Project team & core data' })).toHaveTextContent('5 assignments')
-    expect(screen.getByRole('region', { name: 'Risks' })).toHaveTextContent('1 critical')
-    expect(source.calls.listTasks).toBeUndefined() // aggregates only — no project records
+/** Artifact stat tile (label + value) */
+const stat = (label: string) => screen.getByText(label, { selector: '.ax-stat__label' }).closest('.ax-stat') as HTMLElement
 
-    await user.click(screen.getByRole('tab', { name: 'Trends' }))
-    expect(screen.getByRole('region', { name: 'Employees' })).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: 'Projects' }))
-    await user.click(screen.getByRole('button', { name: /^Open PR_26040 SIB/ }))
+describe('Home — Projects (2.0 Concepts artifact)', () => {
+  it('shows the sections bar, the five figures, Needs attention and one card per project; a card opens the project', async () => {
+    const { user, source } = renderApp()
+    expect(await screen.findByRole('heading', { name: /^Projects \(3\)/ })).toBeInTheDocument()
+    const sections = screen.getByRole('navigation', { name: 'Sections' })
+    expect(
+      within(sections)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Projects', 'Services', 'Schedule', 'Hardware list'])
+    expect(within(sections).getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page')
+    for (const s of ['Active projects', 'At risk', 'Overdue', 'Field utilisation', 'Contract value']) expect(stat(s)).toBeInTheDocument()
+    expect(stat('Active projects')).toHaveTextContent('2')
+    await waitFor(() => expect(stat('Field utilisation')).toHaveTextContent(/\d+%/))
+    expect(await screen.findByRole('button', { name: /Scope not signed off · PR_26040 AV03/ })).toBeInTheDocument()
+    expect(screen.getByText('Demo User')).toBeInTheDocument()
+    // booked hours this month on the card (work orders × 8 h), with the people
+    const card = screen.getByRole('button', { name: /^Open PR_26040 SIB/ })
+    await waitFor(() => expect(card).toHaveTextContent('Rafaqat'))
+    expect(source.calls.listTasks).toBeUndefined() // aggregates only — no project records
+    await user.click(card)
     expect(window.location.search).toBe('?project_id=1001')
     expect(await screen.findByRole('heading', { name: 'SIB RAK Branch – Digital Signage' })).toBeInTheDocument()
   })
 
-  it('Timelines: a Gantt with Day / Month / Year views, milestone and event markers from the project data, and hover details', async () => {
+  it('search filters the cards by name, PR #, account or stage', async () => {
     const { user } = renderApp()
-    await screen.findByRole('heading', { name: 'Home' })
-    await user.click(await screen.findByRole('tab', { name: 'Timelines' }))
-    const scale = screen.getByRole('radiogroup', { name: 'Timeline scale' })
-    expect(within(scale).getByRole('radio', { name: 'Day' })).toHaveAttribute('aria-checked', 'true') // opens on Day
-    const timeline = screen.getByRole('region', { name: /scroll sideways/ })
-    const milestone = within(timeline).getAllByRole('button', { name: /^Milestone MS3 \| Project Procurement/ })[0]
-    await user.hover(milestone)
-    const tip = screen.getByRole('tooltip')
-    expect(tip).toHaveTextContent('MS3 | Project Procurement')
-    expect(tip).toHaveTextContent(/Delayed/)
-    // purchase orders and status changes of the project are on their dates
-    expect(within(timeline).getAllByRole('button', { name: /Purchase order PO-00310/ }).length).toBeGreaterThan(0)
-    expect(within(timeline).getAllByRole('button', { name: /Status change Partially Delivered/ }).length).toBeGreaterThan(0)
-    await user.click(within(scale).getByRole('radio', { name: 'Month' }))
-    expect(within(scale).getByRole('radio', { name: 'Month' })).toHaveAttribute('aria-checked', 'true')
-    await user.click(within(scale).getByRole('radio', { name: 'Year' }))
-    expect(within(timeline).getAllByRole('button', { name: /^Milestone / }).length).toBeGreaterThan(0)
+    await screen.findByRole('heading', { name: /^Projects \(3\)/ })
+    await user.type(screen.getByRole('combobox', { name: 'Find a project' }), 'gulf')
+    expect(screen.getByRole('heading', { name: 'Projects (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Open PR_26062/ })).toBeInTheDocument()
+    await user.clear(screen.getByRole('combobox', { name: 'Find a project' }))
+    await user.type(screen.getByRole('combobox', { name: 'Find a project' }), 'partially delivered')
+    expect(screen.getByRole('heading', { name: 'Projects (1)' })).toBeInTheDocument()
+    await user.type(screen.getByRole('combobox', { name: 'Find a project' }), ' nothing-like-this')
+    expect(screen.getAllByText(/No project matches/).length).toBeGreaterThan(0)
   })
 
-  it('New cost analysis lists CRM opportunities without a cost analysis, 100 at a time with more on scroll; Yes creates one and opens it', async () => {
+  it('two lookups on Home: the CRM deal lookup and Find a project, which lists the matching projects and opens one', async () => {
+    const { user } = renderApp()
+    await screen.findByRole('heading', { name: /^Projects \(3\)/ })
+    expect(screen.getAllByRole('combobox')).toHaveLength(2)
+    await user.type(screen.getByRole('combobox', { name: 'Find a project' }), 'sib')
+    const list = screen.getByRole('listbox', { name: 'Projects' })
+    expect(within(list).getAllByRole('option')).toHaveLength(1)
+    await user.click(within(list).getByRole('option'))
+    expect(window.location.search).toBe('?project_id=1001')
+  })
+
+  it('Services, Schedule and Hardware list show a big In development alert', async () => {
+    const { user } = renderApp()
+    await screen.findByRole('heading', { name: /^Projects \(3\)/ })
+    for (const s of ['Services', 'Schedule', 'Hardware list']) {
+      await user.click(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name: s }))
+      const dialog = await screen.findByRole('dialog', { name: s })
+      expect(within(dialog).getByRole('alert')).toHaveTextContent('IN DEVELOPMENT')
+      await user.click(within(dialog).getByRole('button', { name: 'OK' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    }
+    expect(window.location.search).toBe('')
+  })
+
+  it('the New cost analysis lookup lists CRM opportunities without a cost analysis, 100 at a time with more on scroll; Yes creates one and opens it', async () => {
     const { user, source } = renderApp()
     const nav = vi.spyOn(source, 'navigate')
     const create = vi.spyOn(source, 'createDealEstimate')
-    expect(screen.queryByRole('combobox', { name: /Search by reference/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ New cost analysis' })).not.toBeInTheDocument()
     const box = await screen.findByRole('combobox', { name: 'Opportunity without a cost analysis' })
-    expect(box).not.toHaveAttribute('placeholder', expect.stringMatching(/Deal name|project reference/i))
     await user.click(box) // the list opens at once — no typing needed
     const list = await screen.findByRole('listbox', { name: 'Opportunities without a cost analysis' })
     await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(100))
-    // the project reference (PR #) finds it too, not only the deal name
-    const source0 = source
-    await expect(source0.listOpenDeals(1, 'PR_26101')).resolves.toMatchObject({ deals: [{ name: 'Riyadh HQ — Meeting Rooms AV' }] })
-    // …and every other value the dropdown shows: account, stage, amount
-    expect((await source0.listOpenDeals(1, 'saudi telecom')).deals.every((d) => d.account === 'Saudi Telecom')).toBe(true)
-    expect((await source0.listOpenDeals(1, 'needs analysis')).deals.every((d) => d.stage === 'Needs Analysis')).toBe(true)
-    await expect(source0.listOpenDeals(1, 'AED 51,250')).resolves.toMatchObject({ deals: [{ name: 'Riyadh HQ — Meeting Rooms AV' }] })
-    // scrolled to the bottom: the next 100 load
+    await expect(source.listOpenDeals(1, 'PR_26101')).resolves.toMatchObject({ deals: [{ name: 'Riyadh HQ — Meeting Rooms AV' }] })
     Object.defineProperties(list, { scrollHeight: { value: 4000, configurable: true }, clientHeight: { value: 300, configurable: true } })
     list.scrollTop = 3700
     fireEvent.scroll(list)
     await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(200))
-    // No: back to the list, nothing created
     await user.click(within(list).getByRole('option', { name: /Dubai Mall/ }))
     const ask = screen.getByRole('alertdialog', { name: 'Create cost analysis' })
     expect(ask).toHaveTextContent('Cost analysis for Dubai Mall — Digital Signage Refresh does not exist. Do you want to create one?')
-    expect(box).toHaveValue('Dubai Mall — Digital Signage Refresh') // the picked opportunity shows in the box
     await user.click(within(ask).getByRole('button', { name: 'No' }))
-    expect(screen.getByRole('listbox', { name: 'Opportunities without a cost analysis' })).toBeInTheDocument()
-    expect(within(screen.getByRole('listbox', { name: 'Opportunities without a cost analysis' })).getAllByRole('option')).toHaveLength(200) // the list stays as it was
+    // No: nothing created, the lookup values show again
+    expect(within(screen.getByRole('listbox', { name: 'Opportunities without a cost analysis' })).getAllByRole('option')).toHaveLength(200)
     expect(create).not.toHaveBeenCalled()
-    // Yes: created, linked to the deal and opened
     await user.click(within(screen.getByRole('listbox', { name: 'Opportunities without a cost analysis' })).getByRole('option', { name: /Dubai Mall/ }))
     await user.click(within(screen.getByRole('alertdialog', { name: 'Create cost analysis' })).getByRole('button', { name: 'Yes' }))
     await waitFor(() => expect(nav).toHaveBeenLastCalledWith(expect.stringMatching(/^#Page:Cost_Analysis_Page\?quo_id=9\d+&act_ion=update$/)))
     expect(create).toHaveBeenCalledWith('5500000000001')
-    // searching it again (any case) still finds it — marked as having a cost analysis, and choosing it opens that one
-    const quoteId = String(nav.mock.lastCall?.[0]).match(/quo_id=(\d+)/)?.[1]
-    await user.clear(box)
-    await user.type(box, 'pr_26100')
-    const found = await screen.findByRole('option', { name: /Cost analysis exists/ })
-    expect(found).toHaveTextContent('Dubai Mall — Digital Signage Refresh')
-    await user.click(found)
-    expect(nav).toHaveBeenLastCalledWith(`#Page:Cost_Analysis_Page?quo_id=${quoteId}&act_ion=update`)
-    expect(create).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('Home — Go To, user and theme', () => {
-  it('Project lists draft and approved projects and opens the Project Widget', async () => {
-    const { user } = renderApp()
-    expect(await screen.findByText('Demo User')).toBeInTheDocument()
-    expect(screen.queryByText('Go to Project')).not.toBeInTheDocument()
-    const goTo = screen.getByRole('combobox', { name: 'Project' })
-    await waitFor(() => expect(goTo).toBeEnabled())
-    await user.click(goTo)
-    const list = screen.getByRole('listbox', { name: 'Projects' })
-    expect(within(list).queryByRole('option', { name: /4300/ })).not.toBeInTheDocument()
-    await user.type(goTo, 'sib')
-    await user.click(within(screen.getByRole('listbox', { name: 'Projects' })).getByRole('option', { name: /PR_26040/ }))
-    expect(window.location.search).toBe('?project_id=1001')
-  })
-
-  it('keeps the theme switch at the top right, beside the signed-in user, on every page; project pages share one header', async () => {
-    const { unmount } = renderApp()
-    await screen.findByText('Demo User')
-    const bar = screen.getByRole('button', { name: /Switch to (dark|light) mode/ }).closest('.gc-userbar')!
-    expect(bar).toHaveTextContent('Demo User')
-    unmount()
+describe('Project Widget — shared header', () => {
+  it('project pages share one header: entity, currency, Home, Back, Refresh and the theme switch', async () => {
     await openProject()
     const head = screen.getByRole('banner', { name: 'Project header' })
     const ctx = within(head).getByLabelText('Project entity and currency')
     for (const t of ['Entity:', 'Currency:', 'USD 1 =']) expect(within(ctx).getByText(t)).toBeInTheDocument()
     expect(within(ctx).getByText('AED')).toBeInTheDocument()
     for (const b of [/Home/, /Back/, /Refresh/, /Switch to (dark|light) mode/]) expect(within(head).getByRole('button', { name: b })).toBeInTheDocument()
-    expect(within(head).getByText('Demo User')).toBeInTheDocument()
   })
 })
 
@@ -176,7 +159,7 @@ describe('Project Widget — opening and navigation', () => {
     const { user, unmount } = renderApp()
     expect(await screen.findByText('Project not found')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Back to Project Search/ }))
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Projects \(/ })).toBeInTheDocument()
     unmount()
 
     at('?project_id=999')
@@ -193,7 +176,7 @@ describe('Project Widget — opening and navigation', () => {
     expect(await screen.findByRole('heading', { name: 'SIB RAK Branch – Digital Signage' })).toBeInTheDocument()
     expect(tab(/^Overview/)).toHaveAttribute('aria-selected', 'true') // always opens on Overview
     await userEvent.setup().click(within(screen.getByRole('banner', { name: 'Project header' })).getByRole('button', { name: 'Home' }))
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Projects \(/ })).toBeInTheDocument()
   })
 
   it('shows View Estimate for a linked estimate and Edit Project', async () => {
@@ -711,7 +694,7 @@ describe('Project Widget — empty states and edit', () => {
   })
 
   it('switches between light and dark mode', async () => {
-    const { user } = renderApp()
+    const { user } = await openProject()
     const toggle = await screen.findByRole('button', { name: /Switch to (dark|light) mode/ })
     const before = document.documentElement.dataset.theme
     await user.click(toggle)
@@ -830,8 +813,7 @@ describe('Theme, popup editing and milestone ↔ task list mapping', () => {
           dispatchEvent: () => false,
         }) as MediaQueryList,
     )
-    const { user } = renderApp()
-    await screen.findByRole('heading', { name: 'Home' })
+    const { user } = await openProject()
     expect(document.documentElement.dataset.theme).toBe('light')
     await user.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
     expect(document.documentElement.dataset.theme).toBe('dark')

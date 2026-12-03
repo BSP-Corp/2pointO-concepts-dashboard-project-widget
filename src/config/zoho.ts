@@ -83,6 +83,8 @@ export const CUSTOM_APIS = {
   taskCollab: { name: 'Widget_Task_Collab', fn: 'Widget.task_collab', method: 'POST', param: 'quo_data' },
   /** New Custom API (docs/CUSTOM_FUNCTIONS.md): CRM deals without a cost analysis (Quote_ID empty), and creating one */
   dealEstimate: { name: 'Widget_Deal_Estimate', fn: 'Widget.deal_estimate', method: 'POST', param: 'quo_data' },
+  /** New Custom API (docs/Creator_Field_Work_Setup.pdf): work orders, time log, installation stages, dashboard hours (forms Work_Order, Time_Log) */
+  projectField: { name: 'Widget_Project_Field', fn: 'Widget.project_field', method: 'POST', param: 'quo_data' },
 } as const
 export type CustomApiKey = keyof typeof CUSTOM_APIS
 

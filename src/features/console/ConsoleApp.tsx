@@ -11,6 +11,7 @@ import { SelectPopup } from './SelectPopup'
 import { Toaster } from './toast'
 import { ThemeContext } from './TopBar'
 import './console.css'
+import './artifact.css'
 
 export type Route = { page: 'home' } | { page: 'project'; projectId: string } | { page: 'procurement'; projectId: string }
 

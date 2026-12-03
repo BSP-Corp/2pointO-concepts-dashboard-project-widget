@@ -281,12 +281,26 @@
 		}
 		loginRec = Users[Email == zoho.loginuserid];
 		userName = zoho.loginuser;
-		if(loginRec.count() > 0 && ifnull(loginRec.Name,"") != "")
+		userPhoto = "";
+		if(loginRec.count() > 0)
 		{
-			userName = loginRec.Name;
+			userPhoto = ifnull(loginRec.Image,"").toString();
+			if(ifnull(loginRec.Name,"") != "")
+			{
+				userName = loginRec.Name;
+			}
+		}
+		userPhotos = List();
+		for each  photoUser in Users[Status == "Active"]
+		{
+			photoValue = ifnull(photoUser.Image,"").toString();
+			if(photoValue != "" && ifnull(photoUser.Name,"") != "")
+			{
+				userPhotos.add({"Name":photoUser.Name,"Photo":photoValue});
+			}
 		}
 		order = thisapp.Widget.status_order();
-		response = {"status":"success","records":rows,"stage_order":order.get("project"),"anytime_order":order.get("anytime"),"tasks_due_by_month":dueByMonth,"tasks_done_by_month":doneByMonth,"estimates":estimates,"user":userName,"users_total":Users[ID != 0].count(),"users_active":Users[Status == "Active"].count(),"users_assigned":assigned.size(),"team_assignments":teamAssignments};
+		response = {"status":"success","records":rows,"stage_order":order.get("project"),"anytime_order":order.get("anytime"),"tasks_due_by_month":dueByMonth,"tasks_done_by_month":doneByMonth,"estimates":estimates,"user":userName,"user_photo":userPhoto,"user_photos":userPhotos,"users_total":Users[ID != 0].count(),"users_active":Users[Status == "Active"].count(),"users_assigned":assigned.size(),"team_assignments":teamAssignments};
 	}
 	catch (e)
 	{

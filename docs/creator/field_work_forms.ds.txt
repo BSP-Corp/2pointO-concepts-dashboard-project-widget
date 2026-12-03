@@ -1,0 +1,354 @@
+==== 1. NEW FORM Work_Order — paste before the closing } of the forms block (after the last form) ====
+		form Work_Order
+		{
+			displayname = "Work Order"
+			success message = "Work Order saved"
+			Section
+			(
+				type = section
+				displayname = "Work Order"
+				row = 1
+				column = 0
+				width = medium
+			)
+			Project
+			(
+				type = picklist
+				displayname = "Project"
+				values  = Project.ID
+				displayformat = [Project_Name]
+				sortorder = ascending
+				row = 1
+				column = 1
+				width = medium
+			)
+			WO_No
+			(
+				type = text
+				displayname = "WO No"
+				row = 1
+				column = 1
+				width = medium
+			)
+			Work_Date
+			(
+				type = date
+				displayname = "Work Date"
+				alloweddays = 0,1,2,3,4,5,6
+				row = 1
+				column = 1
+				width = medium
+			)
+			Technician
+			(
+				type = picklist
+				displayname = "Technician"
+				values  = Users.ID
+				displayformat = [Name]
+				sortorder = ascending
+				row = 1
+				column = 1
+				width = medium
+			)
+			Day_Fraction
+			(
+				type = decimal
+				displayname = "Day Fraction"
+				initial value = 1
+				row = 1
+				column = 1
+				width = medium
+			)
+			Status
+			(
+				type = picklist
+				displayname = "Status"
+				maxchar = 100
+				values = {"Draft","Confirmed"}
+				initial value = "Draft"
+				row = 1
+				column = 1
+				width = medium
+			)
+			Booked_By
+			(
+				type = text
+				displayname = "Booked By"
+				row = 1
+				column = 1
+				width = medium
+			)
+			Confirmed_By
+			(
+				type = text
+				displayname = "Confirmed By"
+				row = 1
+				column = 1
+				width = medium
+			)
+			Confirmed_On
+			(
+				type = datetime
+				displayname = "Confirmed On"
+				timedisplayoptions = "hh:mm:ss"
+				alloweddays = 0,1,2,3,4,5,6
+				row = 1
+				column = 1
+				width = medium
+			)
+			Split_Section
+			(
+				type = section
+				displayname = "Time Split"
+				row = 2
+				column = 0
+				width = medium
+			)
+			Work_Packages
+			(
+				type = text
+				displayname = "Work Packages"
+				row = 2
+				column = 1
+				width = medium
+			)
+			Tasks
+			(
+				type = textarea
+				displayname = "Tasks"
+				height = 100px
+				row = 2
+				column = 1
+				width = medium
+			)
+			Allocation_Text
+			(
+				type = textarea
+				displayname = "Allocation (JSON)"
+				height = 100px
+				row = 2
+				column = 1
+				width = medium
+			)
+			actions
+			{
+				on add
+				{
+					submit
+					(
+						type = submit
+						displayname = "Submit"
+					)
+				}
+				on edit
+				{
+					update
+					(
+						type = submit
+						displayname = "Update"
+					)
+					cancel
+					(
+						type = cancel
+						displayname = "Cancel"
+					)
+				}
+			}
+		}
+
+==== 2. NEW FORM Time_Log — paste right after form Work_Order ====
+		form Time_Log
+		{
+			displayname = "Time Log"
+			success message = "Time Log saved"
+			Section
+			(
+				type = section
+				displayname = "Time Log"
+				row = 1
+				column = 0
+				width = medium
+			)
+			Project
+			(
+				type = picklist
+				displayname = "Project"
+				values  = Project.ID
+				displayformat = [Project_Name]
+				sortorder = ascending
+				row = 1
+				column = 1
+				width = medium
+			)
+			Work_Order
+			(
+				type = picklist
+				displayname = "Work Order"
+				values  = Work_Order.ID
+				displayformat = [WO_No]
+				sortorder = ascending
+				row = 1
+				column = 1
+				width = medium
+			)
+			Technician
+			(
+				type = picklist
+				displayname = "Technician"
+				values  = Users.ID
+				displayformat = [Name]
+				sortorder = ascending
+				row = 1
+				column = 1
+				width = medium
+			)
+			Log_Date
+			(
+				type = date
+				displayname = "Log Date"
+				alloweddays = 0,1,2,3,4,5,6
+				row = 1
+				column = 1
+				width = medium
+			)
+			Check_In
+			(
+				type = datetime
+				displayname = "Check In"
+				timedisplayoptions = "hh:mm:ss"
+				alloweddays = 0,1,2,3,4,5,6
+				row = 1
+				column = 1
+				width = medium
+			)
+			Check_Out
+			(
+				type = datetime
+				displayname = "Check Out"
+				timedisplayoptions = "hh:mm:ss"
+				alloweddays = 0,1,2,3,4,5,6
+				row = 1
+				column = 1
+				width = medium
+			)
+			Hours
+			(
+				type = decimal
+				displayname = "Hours"
+				row = 1
+				column = 1
+				width = medium
+			)
+			Location
+			(
+				type = text
+				displayname = "Location (GPS)"
+				row = 1
+				column = 1
+				width = medium
+			)
+			actions
+			{
+				on add
+				{
+					submit
+					(
+						type = submit
+						displayname = "Submit"
+					)
+				}
+				on edit
+				{
+					update
+					(
+						type = submit
+						displayname = "Update"
+					)
+					cancel
+					(
+						type = cancel
+						displayname = "Cancel"
+					)
+				}
+			}
+		}
+
+==== 3. NEW REPORTS — paste inside the reports block ====
+		list All_Work_Orders
+		{
+			displayName = "Work Orders"
+			show all rows from Work_Order    
+			(
+				WO_No as "WO No"
+				Work_Date as "Work Date"
+				Project.Project_Name as "Project"
+				Technician.Name as "Technician"
+				Status
+				Booked_By as "Booked By"
+				Confirmed_By as "Confirmed By"
+				Work_Packages as "Work Packages"
+				Tasks
+				Day_Fraction as "Day Fraction"
+			)
+
+		}
+		list All_Time_Logs
+		{
+			displayName = "Time Logs"
+			show all rows from Time_Log    
+			(
+				Log_Date as "Log Date"
+				Project.Project_Name as "Project"
+				Work_Order.WO_No as "Work Order"
+				Technician.Name as "Technician"
+				Check_In as "Check In"
+				Check_Out as "Check Out"
+				Hours
+				Location
+			)
+
+		}
+
+==== 4. form Project — paste after Total_Budget_Cost ====
+			Budget_Hours
+			(
+				type = decimal
+				displayname = "Budget Hours"
+				row = 14
+				column = 2
+				width = medium
+			)
+
+==== 5. form Costing_Lineitem — paste after Installation_Status ====
+			Install_Stages
+			(
+				type = text
+				displayname = "Install Stages"
+				row = 2
+				column = 1
+				width = medium
+			)
+
+==== 6. form Payment_Milestone — paste after Percentage ====
+			Due_Date
+			(
+				type = date
+				displayname = "Due Date"
+				alloweddays = 0,1,2,3,4,5,6
+				row = 1
+				column = 1
+				width = medium
+			)
+
+==== 7. form Developer_Parameters — paste after UAE_Books_Org_ID ====
+			Service_Manager
+			(
+				type = picklist
+				displayname = "Service Manager"
+				values  = Users.ID
+				displayformat = [Name]
+				sortorder = ascending
+				row = 1
+				column = 1
+				width = medium
+			)

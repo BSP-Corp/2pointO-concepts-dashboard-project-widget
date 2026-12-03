@@ -734,3 +734,76 @@ export interface ActivityEntry {
   /** HH:mm:ss */
   time: string
 }
+
+/** One line of a work order's time split: share of the technician's day on a work package / task (Work_Order.Allocation) */
+export interface WorkSplit {
+  wp: string
+  task: string
+  pct: number
+}
+
+/** form Work_Order — one technician, one day, one project (created from a Schedule booking or "+ Add technician") */
+export interface WorkOrder {
+  id: string
+  no: string
+  /** ISO date */
+  date: string
+  technicianId: string
+  technician: string
+  workPackages: string
+  tasks: string
+  bookedBy: string
+  status: 'Draft' | 'Confirmed'
+  confirmedBy: string
+  /** Share of the day booked: 1, 0.5, 0.33 or 0.25 */
+  dayFraction: number
+  split: WorkSplit[]
+}
+
+/** form Time_Log — one check-in / check-out against a work order */
+export interface TimeLog {
+  id: string
+  workOrderId: string
+  technicianId: string
+  /** ISO date */
+  date: string
+  /** "yyyy-MM-dd HH:mm:ss" ('' when not checked in) */
+  checkIn: string
+  /** "yyyy-MM-dd HH:mm:ss" ('' while on site) */
+  checkOut: string
+  hours: number
+  location: string
+}
+
+/** Work_Package_Scope of the accepted estimate (Cost Analysis scope of work) */
+export interface WpScope {
+  code: string
+  status: string
+  discipline: string
+  confirmedBy: string
+  confirmedOn: string
+}
+
+/** Widget.project_field (action "field"): time log, work orders, installation stages and scopes of one project */
+export interface FieldData {
+  budgetHours: number | null
+  /** Developer_Parameters.Service_Manager name ('' when not set) */
+  serviceManager: string
+  canConfirm: boolean
+  workOrders: WorkOrder[]
+  logs: TimeLog[]
+  /** Costing_Lineitem ID → 7 stage states (-1 n/a, 0 not started, 1 in progress, 2 done); missing = not saved yet */
+  stages: Record<string, number[]>
+  /** Costing_Lineitem ID → Ships_Via */
+  shipsVia: Record<string, string>
+  scopes: WpScope[]
+}
+
+/** Widget.project_field (action "dashboard"): booked hours per project, field utilisation and the Needs attention list */
+export interface DashboardField {
+  /** Project ID → hours booked this month to date per person (Work_Order Day_Fraction × 8 h) */
+  hours: Record<string, { name: string; hours: number }[]>
+  /** Booked share of this week's working days for technicians (0–100), null when nobody is a technician */
+  utilisation: number | null
+  attention: { tone: 'red' | 'amber' | 'blue'; text: string; projectId: string }[]
+}

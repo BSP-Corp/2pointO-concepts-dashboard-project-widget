@@ -1,3 +1,28 @@
+# v1.19.1 — Project and Procurement widgets back to v1.17.0; Home dashboard kept (30 Nov 2026)
+
+- **Backup** of v1.19.0 (artifact Project page, Delivery / time log, Procurement page) in `backups/Project_Widget_v1.19.0_artifact_backup_2026-11-30.*` (widget zip, full source zip, patch, RESTORE.txt) — restore after client confirmation.
+- **Project page and Procurement page**: all v1.18 / v1.19 changes reverted to v1.17.0 (Milestones, Execution, old header and tabs; old Procurement schedule). Styles that changed them (Procurement grid, Activity filter borders) removed.
+- **Kept**: Home dashboard (artifact layout, deal lookup in the header, project search, figures, cards with hours and photos) and the data layer it uses (`Widget.project_field` dashboard action, user photos).
+
+# v1.19.0 — Procurement page as in the artifact, photos, risk numbers (30 Nov 2026)
+
+- **Home**: two lookups only. The CRM deal lookup (New cost analysis) sits in the header at its own size; the project search box filters the cards (no project dropdown). No inner box inside lookup fields.
+- **Procurement page** (artifact "Procurement 2"): header (logo, ‹ Back to project, PR #, project, stage, health, entity, currency, Refresh), seven figures (To order / On a PO / Fully received / Delivered to site filter the list), Purchasing lines with Core data menu, Show sections, group / vendor / package, banded colours and 28 px rows, records tabs. The theme switch is removed (not in the artifact).
+- **Activity stream**: the filter bar and fields have a visible border.
+- **User photos**: avatars show Users.Image. Creator: re-save `Widget.project_details`, `Widget.project_dashboard`, `Widget.project_field` (they now return `Photo` / `user_photo`).
+- **Risk ID**: paste `Widget.project_risk_save` (uses `thisapp.Creator.AutoGenerateNo("Risk")`) and add an Autogenerate record Form = `Risk`, Prefix e.g. `RSK-%YY%`, Auto No = 1.
+
+# v1.18.0 — Home and Project Home as in the 2.0 Concepts artifact (25 Nov 2026)
+
+- **Home (Projects)**: sections bar (Projects · Services · Schedule · Hardware list — the last three show an "In development" alert), project search, + New cost analysis (deal search in a pop-up), five figures (Active projects, At risk, Overdue, Field utilisation, Contract value), Needs attention and one card per project with the hours booked this month. The charts, Timelines, Pivot and Go To list are removed (not in the artifact).
+- **Project header**: logo, Back, PR #, name, stage and health chips, entity, currency with the USD rate, Refresh, View Deal in CRM, View Estimate, Edit Project; facts strip and PROJECT PROGRESS with coloured stage bars (hidden on Delivery). The theme switch stays on the Procurement page only.
+- **Tabs**: Overview · Delivery · Procurement · Risks · Asset Register · Activity. Milestones and Execution are merged into **Delivery** (milestone dates are edited in Edit Project → Key Milestones & Dates).
+- **Overview**: three figures, Priority tasks, Assets delivered to site, Planned for today, **Time log · Today** (work order, time split by work package, check in / out with location, today / week / project hours, 9 h flag, + Add technician = project team) and **Work orders · next 5 days** (Confirm, Confirm all).
+- **Delivery**: six figures, **Services** (one row per work package: scope of work from the Cost Analysis, lead, days logged / planned, tasks, status, % complete; task statuses Draft / In progress / Done; tasks locked until the scope is signed off) and **Work Packages** (BOQ lines with 7 installation stage circles, Columns menu, Expand / Collapse all).
+- **Procurement tab**: five figures and the read-only bill of quantity (Line, Model, Item description, Vendor, Division, Books line item, Req., Ordered, Received, Delivered, PO #, Status, ETA).
+- **Task panel**: comments and files are now in the task panel (opened from a task name).
+- **Creator (new)**: forms Work_Order and Time_Log, fields Project.Budget_Hours, Costing_Lineitem.Install_Stages, Payment_Milestone.Due_Date, Developer_Parameters.Service_Manager, function Widget.project_field and Custom API Widget_Project_Field — docs/Creator_Field_Work_Setup.pdf. Until they exist the widget says "not set up in Creator yet" in those sections.
+
 # v1.17.0 — Activity log per project, checklist template, signatures, calendar (18 Nov 2026)
 
 - **Activity Stream**: one record per project (Record_ID "LOG"); every change is a row of its Activity data subform (Module, Record ID / Name, Action, Field, Old / New Value, Changed By, Changed On). `Widget.activity_add` validates the project and module, trims text to the field limits (255 single line, 2000 multi line). `Widget.project_console` (activity) reads the subform rows plus older one-change records. The Activity tab has search, person and date filters.

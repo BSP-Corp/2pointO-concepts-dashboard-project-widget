@@ -4,7 +4,20 @@ import type { LookupSource } from '@/config/projectForm'
 import { useDataSource } from '@/lib/data/DataSourceProvider'
 import { queryKeys } from '@/lib/query-keys'
 import { toast } from '@/features/console/toast'
-import type { BoqLine, CostingLine, DeliveryNoteInput, DeliveryStatusInput, PlanMilestone, Project, ProjectContact, ProjectKey, PurchaseOrderInput, ReceiveInput, WorkTask } from '@/types/domain'
+import type {
+  BoqLine,
+  CostingLine,
+  DeliveryNoteInput,
+  DeliveryStatusInput,
+  PlanMilestone,
+  Project,
+  ProjectContact,
+  ProjectKey,
+  PurchaseOrderInput,
+  ReceiveInput,
+  WorkSplit,
+  WorkTask,
+} from '@/types/domain'
 
 // Master data changes rarely: keep option lists for the session. Project data is always read live (staleTime 0).
 const MASTER_STALE = 10 * 60_000
@@ -627,5 +640,64 @@ export function useSaveRisk(projectId: string, opts: Notify = { inline: true }) 
       qc.invalidateQueries({ queryKey: queryKeys.projects.risks(projectId) })
       qc.invalidateQueries({ queryKey: queryKeys.dashboard() })
     },
+  })
+}
+
+/** Time log, work orders, installation stages and scopes (Widget.project_field) — not set up in Creator yet = NotConfiguredError */
+export function useFieldData(projectId: string) {
+  const ds = useDataSource()
+  return useQuery({ queryKey: queryKeys.projects.field(projectId), queryFn: () => ds.getFieldData(projectId), staleTime: 0, retry: false })
+}
+
+export function useDashboardField() {
+  const ds = useDataSource()
+  return useQuery({ queryKey: queryKeys.dashboardField(), queryFn: () => ds.getDashboardField(), staleTime: 0, retry: false })
+}
+
+export type FieldAction =
+  | { kind: 'add'; technicianId: string; date: string }
+  | { kind: 'confirm'; ids: string[] }
+  | { kind: 'split'; workOrderId: string; split: WorkSplit[] }
+  | { kind: 'checkIn'; workOrderId: string; location: string }
+  | { kind: 'checkOut'; workOrderId: string }
+  | { kind: 'stages'; lineId: string; stages: number[] }
+
+const FIELD_DONE: Record<FieldAction['kind'], string> = {
+  add: 'Work order added as Draft',
+  confirm: 'Work order confirmed',
+  split: 'Time split saved',
+  checkIn: 'Checked in',
+  checkOut: 'Checked out',
+  stages: '',
+}
+
+/** Every field-work save; refreshes the project's field data (and the dashboard hours) afterwards */
+export function useFieldAction(projectId: string) {
+  const ds = useDataSource()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (a: FieldAction) => {
+      switch (a.kind) {
+        case 'add':
+          return ds.addWorkOrder(projectId, a.technicianId, a.date).then(() => undefined)
+        case 'confirm':
+          return ds.confirmWorkOrders(projectId, a.ids)
+        case 'split':
+          return ds.saveWorkOrderSplit(projectId, a.workOrderId, a.split)
+        case 'checkIn':
+          return ds.checkIn(projectId, a.workOrderId, a.location)
+        case 'checkOut':
+          return ds.checkOut(projectId, a.workOrderId)
+        case 'stages':
+          return ds.saveLineStages(projectId, a.lineId, a.stages)
+      }
+    },
+    onSuccess: (_r, a) => {
+      const msg = a.kind === 'confirm' && a.ids.length > 1 ? `${a.ids.length} work orders confirmed` : FIELD_DONE[a.kind]
+      if (msg) toast(msg)
+      qc.invalidateQueries({ queryKey: queryKeys.dashboardField() })
+      return qc.invalidateQueries({ queryKey: queryKeys.projects.field(projectId) })
+    },
+    onError: (e) => toast(`Not saved: ${e instanceof Error ? e.message : String(e)}`, 'error'),
   })
 }

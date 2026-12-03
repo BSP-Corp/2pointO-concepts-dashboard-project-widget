@@ -24,7 +24,9 @@ export const queryKeys = {
     outsourced: (id: string) => [...queryKeys.projects.detail(id), 'outsourced'] as const,
     budgetReview: (id: string) => [...queryKeys.projects.detail(id), 'budgetReview'] as const,
     activity: (id: string, recordId = '') => [...queryKeys.projects.detail(id), 'activity', recordId] as const,
+    field: (id: string) => [...queryKeys.projects.detail(id), 'field'] as const,
   },
   dashboard: () => ['dashboard'] as const,
+  dashboardField: () => ['dashboard', 'field'] as const,
   options: (key: string) => ['options', key] as const,
 }

@@ -1,6 +1,9 @@
 import type { LookupSource } from '@/config/projectForm'
 import type {
   ActivityEntry,
+  DashboardField,
+  FieldData,
+  WorkSplit,
   BoqLine,
   CostingLine,
   DeliveryNotePrintInfo,
@@ -152,6 +155,21 @@ export interface DataSource {
   updateAssetLine(projectId: string, lineId: string, data: Record<string, unknown>): Promise<void>
   createPurchaseOrder(input: PurchaseOrderInput): Promise<{ id: string; poNo: string; booksSynced: boolean; booksMessage?: string; addedToExisting?: boolean }>
   listOptions(source: LookupSource): Promise<Option[]>
+  /** Widget.project_field (field): work orders, time logs, installation stages and scopes of the project */
+  getFieldData(projectId: string): Promise<FieldData>
+  /** Widget.project_field (wo_add): a Draft work order for a technician on a day */
+  addWorkOrder(projectId: string, technicianId: string, date: string): Promise<{ id: string }>
+  /** Widget.project_field (wo_confirm): confirms Draft work orders (service manager) */
+  confirmWorkOrders(projectId: string, ids: string[]): Promise<void>
+  /** Widget.project_field (wo_split): the work order's time split (replaces Allocation) */
+  saveWorkOrderSplit(projectId: string, workOrderId: string, split: WorkSplit[]): Promise<void>
+  /** Widget.project_field (check_in / check_out) */
+  checkIn(projectId: string, workOrderId: string, location: string): Promise<void>
+  checkOut(projectId: string, workOrderId: string): Promise<void>
+  /** Widget.project_field (line_stage): the 7 installation stage states of a Costing_Lineitem */
+  saveLineStages(projectId: string, lineId: string, stages: number[]): Promise<void>
+  /** Widget.project_field (dashboard): booked hours, field utilisation, payments / scopes / shipments needing attention */
+  getDashboardField(): Promise<DashboardField>
 }
 
 export interface ReceiveResult {
