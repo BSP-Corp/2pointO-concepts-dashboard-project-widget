@@ -687,7 +687,7 @@ export function createMockSource({ latencyMs = 150, persist = true, canEdit = tr
           amount: Number(d.Amount) || 0,
           closing: str(d.Closing_Date),
         })
-        const done = q && page === 1 ? seed.seedOpenDeals.filter((d) => db.dealQuotes?.[str(d.ID)] && matchesDeal(d, q)).slice(0, 10) : []
+        const done = page === 1 ? seed.seedOpenDeals.filter((d) => db.dealQuotes?.[str(d.ID)] && (!q || matchesDeal(d, q))).slice(0, 20) : []
         return {
           deals: rows.map(deal),
           more: all.length > page * 100,

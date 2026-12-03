@@ -22,9 +22,9 @@ export function DealSearch({ onCreated }: { onCreated: (estimateId: string) => v
   const deals = useOpenDeals(search, open)
   const create = useCreateDealEstimate()
   const open_ = deals.data?.pages.flatMap((p) => p.deals) ?? []
-  // Matching deals that already have a cost analysis (searches only): choosing one opens it
-  const done = search ? (deals.data?.pages[0]?.existing ?? []) : []
-  const rows = [...open_, ...done]
+  // Deals that already have a cost analysis come first (matching ones when searching); choosing one opens it
+  const done = deals.data?.pages[0]?.existing ?? []
+  const rows = [...done, ...open_]
 
   // Typing searches CRM (after a short pause), from the first page again
   useEffect(() => {
@@ -152,9 +152,14 @@ export function DealSearch({ onCreated }: { onCreated: (estimateId: string) => v
             </li>
           ) : (
             rows.map((d, i) => [
-              d.quoteId && i === open_.length && (
+              d.quoteId && i === 0 && (
                 <li key="done-head" className="gc-combo__group" aria-hidden="true">
                   Already has a cost analysis — click to open
+                </li>
+              ),
+              !d.quoteId && i === done.length && done.length > 0 && (
+                <li key="new-head" className="gc-combo__group" aria-hidden="true">
+                  No cost analysis yet — click to create
                 </li>
               ),
               <li

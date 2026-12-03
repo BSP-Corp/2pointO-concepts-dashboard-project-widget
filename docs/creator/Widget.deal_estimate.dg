@@ -103,11 +103,17 @@ map Widget.deal_estimate(string quo_data)
 				}
 			}
 			doneList = List();
-			if(searchText != "" && pageNo == 1)
+			// Page 1: deals that already have a cost analysis (shown first in the lookup); with a search, only the matching ones
+			if(pageNo == 1)
 			{
 				if(response.get("status") != "error")
 				{
-					doneQuery = "select id, Deal_Name, Account_Name.Account_Name, Stage, Project_Reference, Amount, Closing_Date, Quote_ID from Deals where (Quote_ID is not null) and " + matchText + " order by Modified_Time desc limit 0, 10";
+					doneWhere = "(Quote_ID is not null)";
+					if(searchText != "")
+					{
+						doneWhere = "(Quote_ID is not null) and " + matchText;
+					}
+					doneQuery = "select id, Deal_Name, Account_Name.Account_Name, Stage, Project_Reference, Amount, Closing_Date, Quote_ID from Deals where " + doneWhere + " order by Modified_Time desc limit 0, 20";
 					doneParams = Map();
 					doneParams.put("select_query",doneQuery);
 					doneRes = invokeurl
