@@ -830,6 +830,11 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
     // The function in Creator is older than the widget: say exactly what to update.
     if (/^Unknown action/i.test(str(body.message)))
       throw new Error(`${api.fn} in Creator does not support "${action}" yet — paste docs/creator/${api.fn}.dg into the function, save, then re-save the Custom API ${api.name}.`)
+    // Raw Deluge errors ("Error at line : 0, Invalid Connection") are never shown to users as-is.
+    if (/invalid connection/i.test(str(body.message)))
+      throw new Error('Could not reach Zoho CRM right now. Please try again in a moment; if it keeps happening, contact your admin (CRM connection).')
+    if (/^Error at line/i.test(str(body.message)))
+      throw new Error('Something went wrong while processing this request. Please try again; if it keeps happening, contact your admin.')
     throw new Error(str(body.message) || `${api.fn} (${action}): ${str(body.code) || 'unexpected response'}`)
   }
   /** Widget.project_field: until the Custom API exists in Creator, say how to set it up (docs/Creator_Field_Work_Setup.pdf) */

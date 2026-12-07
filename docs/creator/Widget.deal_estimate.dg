@@ -170,7 +170,7 @@ map Widget.deal_estimate(string quo_data)
 			}
 			else
 			{
-				dealData = zoho.crm.getRecordById("Deals",dealId.toLong(),Map(),"crm");
+				dealData = zoho.crm.getRecordById("Deals",dealId.toLong(),Map(),"z_crm");
 				if(dealData == null || dealData.get("id") == null)
 				{
 					response.put("status","error");
@@ -228,7 +228,7 @@ map Widget.deal_estimate(string quo_data)
 						{
 							updateMap = Map();
 							updateMap.put("Quote_ID",newQuoteId);
-							crmUpdate = zoho.crm.updateRecord("Deals",dealId.toLong(),updateMap,Map(),"crm");
+							crmUpdate = zoho.crm.updateRecord("Deals",dealId.toLong(),updateMap,Map(),"z_crm");
 							crmMessage = "";
 							if(crmUpdate.get("id") == null)
 							{
