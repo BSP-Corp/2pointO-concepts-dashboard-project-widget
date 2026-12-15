@@ -8,7 +8,7 @@ import type { OpenDeal } from '@/types/domain'
  * search by any value it shows (name, PR #, account, stage, amount); the list loads 100 at a time and fetches the next 100 when scrolled to the bottom. Choosing one asks
  * whether to create its cost analysis: Yes creates it, links it to the deal and opens it; No goes back to the list.
  */
-export function DealSearch({ onCreated }: { onCreated: (estimateId: string) => void }) {
+export function DealSearch({ onCreated, onSearch }: { onCreated: (estimateId: string) => void; /** the search text (after the pause), e.g. to filter the cost analysis cards */ onSearch?: (search: string) => void }) {
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
@@ -37,6 +37,7 @@ export function DealSearch({ onCreated }: { onCreated: (estimateId: string) => v
   }, [text])
   const searching = deals.isFetching && !deals.isFetchingNextPage && (deals.isPlaceholderData || !rows.length)
   useEffect(() => setActive(0), [search])
+  useEffect(() => onSearch?.(search), [search, onSearch])
   useEffect(() => {
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && (setOpen(false), setAsk(null))
     // capture: runs before the picked row is replaced by the question (a detached row would read as a click outside)

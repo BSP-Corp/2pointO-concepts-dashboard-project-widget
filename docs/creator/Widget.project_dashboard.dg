@@ -266,9 +266,9 @@
 				estMap.put("Customer_Name",estRec.Customer_Name.Customer_Name);
 			}
 			linked = Project[Accepted_Estimate == estRec.ID];
-			if(linked.count() == 0 && estRec.Deals != null)
+			if(linked.count() == 0 && estRec.Deals_New != null)
 			{
-				versionIds = Estimate[Deals == estRec.Deals].ID.getAll();
+				versionIds = Estimate[Deals_New == estRec.Deals_New].ID.getAll();
 				linked = Project[Accepted_Estimate in versionIds];
 			}
 			projectId = "";

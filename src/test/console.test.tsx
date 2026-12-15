@@ -12,6 +12,12 @@ function renderApp(opts: MockSourceOptions = {}) {
 const at = (search: string) => window.history.pushState({}, '', `/${search}`)
 const kpi = (label: string) => screen.getByText(label, { selector: '.gc-kpi__label' }).closest('.gc-kpi') as HTMLElement
 const tab = (name: RegExp) => screen.getByRole('tab', { name })
+/** Home lands on the Cost Analysis tab: switch to Projects and wait for its list. */
+async function projectsHome(name: RegExp = /^Projects \(/) {
+  const sections = await screen.findByRole('navigation', { name: 'Sections' })
+  await userEvent.click(within(sections).getByRole('button', { name: 'Projects' }))
+  return screen.findByRole('heading', { name })
+}
 /** Click-to-edit cells: the value shows as a button named like the field; clicking it opens the editor (input / select). */
 type Scope = Pick<typeof screen, 'findAllByRole' | 'getAllByLabelText'>
 /** v1.12 required fields: a file on receipts / delivery notes, the reporting tag, and the PO's in-transit details */
@@ -55,13 +61,13 @@ const stat = (label: string) => screen.getByText(label, { selector: '.ax-stat__l
 describe('Home — Projects (2.0 Concepts artifact)', () => {
   it('shows the sections bar, the five figures, Needs attention and one card per project; a card opens the project', async () => {
     const { user, source } = renderApp()
-    expect(await screen.findByRole('heading', { name: /^Projects \(3\)/ })).toBeInTheDocument()
+    expect(await projectsHome(/^Projects \(3\)/)).toBeInTheDocument()
     const sections = screen.getByRole('navigation', { name: 'Sections' })
     expect(
       within(sections)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Projects', 'Services', 'Schedule', 'Hardware list'])
+    ).toEqual(['Cost Analysis', 'Projects', 'Services', 'Schedule', 'Hardware list'])
     expect(within(sections).getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page')
     for (const s of ['Active projects', 'At risk', 'Overdue', 'Field utilisation', 'Contract value']) expect(stat(s)).toBeInTheDocument()
     expect(stat('Active projects')).toHaveTextContent('2')
@@ -79,7 +85,7 @@ describe('Home — Projects (2.0 Concepts artifact)', () => {
 
   it('search filters the cards by name, PR #, account or stage', async () => {
     const { user } = renderApp()
-    await screen.findByRole('heading', { name: /^Projects \(3\)/ })
+    await projectsHome(/^Projects \(3\)/)
     await user.type(screen.getByRole('combobox', { name: 'Find a project' }), 'gulf')
     expect(screen.getByRole('heading', { name: 'Projects (1)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Open PR_26062/ })).toBeInTheDocument()
@@ -90,10 +96,11 @@ describe('Home — Projects (2.0 Concepts artifact)', () => {
     expect(screen.getAllByText(/No project matches/).length).toBeGreaterThan(0)
   })
 
-  it('two lookups on Home: the CRM deal lookup and Find a project, which lists the matching projects and opens one', async () => {
+  it('Projects tab has the Find a project lookup only, which lists the matching projects and opens one', async () => {
     const { user } = renderApp()
-    await screen.findByRole('heading', { name: /^Projects \(3\)/ })
-    expect(screen.getAllByRole('combobox')).toHaveLength(2)
+    await projectsHome(/^Projects \(3\)/)
+    expect(screen.getAllByRole('combobox')).toHaveLength(1)
+    expect(screen.queryByRole('combobox', { name: 'Opportunity without a cost analysis' })).not.toBeInTheDocument()
     await user.type(screen.getByRole('combobox', { name: 'Find a project' }), 'sib')
     const list = screen.getByRole('listbox', { name: 'Projects' })
     expect(within(list).getAllByRole('option')).toHaveLength(1)
@@ -103,7 +110,7 @@ describe('Home — Projects (2.0 Concepts artifact)', () => {
 
   it('Services, Schedule and Hardware list show a big In development alert', async () => {
     const { user } = renderApp()
-    await screen.findByRole('heading', { name: /^Projects \(3\)/ })
+    await projectsHome(/^Projects \(3\)/)
     for (const s of ['Services', 'Schedule', 'Hardware list']) {
       await user.click(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name: s }))
       const dialog = await screen.findByRole('dialog', { name: s })
@@ -114,11 +121,31 @@ describe('Home — Projects (2.0 Concepts artifact)', () => {
     expect(window.location.search).toBe('')
   })
 
+  it('Cost Analysis tab: the New cost analysis lookup and one card per cost analysis; a card opens it like the lookup does', async () => {
+    const { user, source } = renderApp()
+    const nav = vi.spyOn(source, 'navigate')
+    await projectsHome(/^Projects \(3\)/)
+    const sections = screen.getByRole('navigation', { name: 'Sections' })
+    await user.click(within(sections).getByRole('button', { name: 'Cost Analysis' }))
+    expect(within(sections).getByRole('button', { name: 'Cost Analysis' })).toHaveAttribute('aria-current', 'page')
+    expect(within(sections).getByRole('button', { name: 'Projects' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('heading', { name: 'Cost analyses (3)' })).toBeInTheDocument()
+    expect(screen.getAllByRole('combobox')).toHaveLength(1)
+    expect(screen.getByRole('combobox', { name: 'Opportunity without a cost analysis' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Find a project' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Open cost analysis PR_26077 QT-26-0077/ }))
+    expect(nav).toHaveBeenLastCalledWith('#Page:Cost_Analysis_Page?quo_id=4300&act_ion=update')
+    await user.click(within(sections).getByRole('button', { name: 'Projects' }))
+    expect(screen.getByRole('combobox', { name: 'Find a project' })).toBeInTheDocument()
+  })
+
   it('the New cost analysis lookup lists CRM opportunities without a cost analysis, 100 at a time with more on scroll; Yes creates one and opens it', async () => {
     const { user, source } = renderApp()
     const nav = vi.spyOn(source, 'navigate')
     const create = vi.spyOn(source, 'createDealEstimate')
     expect(screen.queryByRole('button', { name: '+ New cost analysis' })).not.toBeInTheDocument()
+    await projectsHome(/^Projects \(3\)/)
+    await user.click(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name: 'Cost Analysis' }))
     const box = await screen.findByRole('combobox', { name: 'Opportunity without a cost analysis' })
     await user.click(box) // the list opens at once — no typing needed
     const list = await screen.findByRole('listbox', { name: 'Opportunities without a cost analysis' })
@@ -159,7 +186,7 @@ describe('Project Widget — opening and navigation', () => {
     const { user, unmount } = renderApp()
     expect(await screen.findByText('Project not found')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Back to Project Search/ }))
-    expect(await screen.findByRole('heading', { name: /^Projects \(/ })).toBeInTheDocument()
+    expect(await projectsHome(/^Projects \(/)).toBeInTheDocument()
     unmount()
 
     at('?project_id=999')
@@ -176,7 +203,7 @@ describe('Project Widget — opening and navigation', () => {
     expect(await screen.findByRole('heading', { name: 'SIB RAK Branch – Digital Signage' })).toBeInTheDocument()
     expect(tab(/^Overview/)).toHaveAttribute('aria-selected', 'true') // always opens on Overview
     await userEvent.setup().click(within(screen.getByRole('banner', { name: 'Project header' })).getByRole('button', { name: 'Home' }))
-    expect(await screen.findByRole('heading', { name: /^Projects \(/ })).toBeInTheDocument()
+    expect(await projectsHome(/^Projects \(/)).toBeInTheDocument()
   })
 
   it('shows View Estimate for a linked estimate and Edit Project', async () => {

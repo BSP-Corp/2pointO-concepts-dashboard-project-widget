@@ -103,9 +103,9 @@ map Widget.project_details(string quo_data)
 				dealEstimate = Estimate[ID == projRec.Accepted_Estimate];
 				if(dealEstimate.count() > 0)
 				{
-					if(dealEstimate.Deals != null)
+					if(dealEstimate.Deals_New != null)
 					{
-						crmDealId = dealEstimate.Deals.toString().trim();
+						crmDealId = dealEstimate.Deals_New.toString().trim();
 					}
 				}
 			}
