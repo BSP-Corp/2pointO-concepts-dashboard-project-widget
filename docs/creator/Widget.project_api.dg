@@ -1,0 +1,86 @@
+map Widget.project_api(string quo_data)
+{
+	// Project widget: the ONE function behind the Custom APIs Widget_Project_GET / _POST / _PUT / _DELETE (OAuth2, all users).
+	// Request from the widget (any method, parameter quo_data): {"fn":"<function>","data":{...request of that function...}}
+	// Each branch passes "data" (as text) to the existing function and returns its answer unchanged.
+	response = Map();
+	try
+	{
+		req_map = Map();
+		if(quo_data != null && quo_data.trim() != "")
+		{
+			req_map = quo_data.trim().toMap();
+		}
+		fn_name = ifnull(req_map.get("fn"),"").toString().trim();
+		data_text = "{}";
+		if(req_map.get("data") != null)
+		{
+			data_text = req_map.get("data").toString();
+		}
+		if(fn_name == "project_console")
+		{
+			response = thisapp.Widget.project_console(data_text);
+		}
+		else if(fn_name == "project_details")
+		{
+			response = thisapp.Widget.project_details(data_text);
+		}
+		else if(fn_name == "project_dashboard")
+		{
+			response = thisapp.Widget.project_dashboard(data_text);
+		}
+		else if(fn_name == "project_options")
+		{
+			response = thisapp.Widget.project_options(data_text);
+		}
+		else if(fn_name == "project_update")
+		{
+			response = thisapp.Widget.project_update(data_text);
+		}
+		else if(fn_name == "project_task_update")
+		{
+			response = thisapp.Widget.project_task_update(data_text);
+		}
+		else if(fn_name == "project_create_po")
+		{
+			response = thisapp.Widget.project_create_po(data_text);
+		}
+		else if(fn_name == "project_risk_save")
+		{
+			response = thisapp.Widget.project_risk_save(data_text);
+		}
+		else if(fn_name == "purchase_receive")
+		{
+			response = thisapp.Widget.purchase_receive(data_text);
+		}
+		else if(fn_name == "purchase_delivery")
+		{
+			response = thisapp.Widget.purchase_delivery(data_text);
+		}
+		else if(fn_name == "po_payment_save")
+		{
+			response = thisapp.Widget.po_payment_save(data_text);
+		}
+		else if(fn_name == "task_collab")
+		{
+			response = thisapp.Widget.task_collab(data_text);
+		}
+		else if(fn_name == "deal_estimate")
+		{
+			response = thisapp.Widget.deal_estimate(data_text);
+		}
+		else if(fn_name == "project_field")
+		{
+			response = thisapp.Widget.Project_Field(data_text);
+		}
+		else
+		{
+			response = {"status":"error","code":"UNKNOWN_FN","message":"Unknown function: " + fn_name};
+		}
+	}
+	catch (e)
+	{
+		response = {"status":"error","code":"EXCEPTION","message":e.toString()};
+	}
+	return response;
+}

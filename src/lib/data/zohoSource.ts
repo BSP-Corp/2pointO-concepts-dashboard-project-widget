@@ -2,7 +2,7 @@
 // No direct record CRUD: every read/update calls a Creator custom function through its Custom API (docs/CUSTOM_FUNCTIONS.md).
 import { rememberPhoto } from '@/lib/photos'
 import { fileBlob } from '@/features/console/openFile'
-import { CREATOR_FILES, CUSTOM_APIS, FIELDS, REPORTS, TASK_FILE_FIELD, ZOHO_APP, type CustomApiKey } from '@/config/zoho'
+import { CREATOR_FILES, CUSTOM_APIS, FIELDS, PROJECT_API, REPORTS, TASK_FILE_FIELD, ZOHO_APP, type CustomApiKey } from '@/config/zoho'
 import type { LookupSource } from '@/config/projectForm'
 import type {
   ActivityEntry,
@@ -810,14 +810,20 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
   async function call(apiKey: CustomApiKey, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const api = CUSTOM_APIS[apiKey]
     const action = String(params.action ?? params.source ?? apiKey)
-    const value = JSON.stringify(params)
+    // Every call goes to Widget.project_api through the Custom API of its own method; "fn" picks the function.
+    const value = JSON.stringify({ fn: api.route, data: params })
+    const routerName = PROJECT_API.names[api.method]
     let res: unknown
     try {
-      const cfg = api.method === 'GET' ? { query_params: `${api.param}=${encodeURIComponent(value)}` } : { payload: { [api.param]: value } }
+      const method: string = api.method
+      const cfg =
+        method === 'GET' || method === 'DELETE'
+          ? { query_params: `${PROJECT_API.param}=${encodeURIComponent(value)}` }
+          : { payload: { [PROJECT_API.param]: value } }
       // Never wait forever: a Custom API that does not answer (missing / not re-saved / CRM connection stuck) becomes an error.
       res = await Promise.race([
-        sdk.DATA.invokeCustomApi({ api_name: api.name, http_method: api.method, ...cfg }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error(`no answer in 30 s — check the Custom API ${api.name} (${api.fn}) in Creator`)), 30_000)),
+        sdk.DATA.invokeCustomApi({ api_name: routerName, http_method: api.method, ...cfg }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`no answer in 30 s — check the Custom API ${routerName} (${api.fn}) in Creator`)), 30_000)),
       ])
     } catch (e) {
       console.error('[project-console]', api.fn, action, { params, error: e })
@@ -829,7 +835,9 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
     if (body.code === 'NOT_FOUND') throw new NotFoundError(str(body.message) || 'Not found')
     // The function in Creator is older than the widget: say exactly what to update.
     if (/^Unknown action/i.test(str(body.message)))
-      throw new Error(`${api.fn} in Creator does not support "${action}" yet — paste docs/creator/${api.fn}.dg into the function, save, then re-save the Custom API ${api.name}.`)
+      throw new Error(`${api.fn} in Creator does not support "${action}" yet — paste docs/creator/${api.fn}.dg into the function, save, then re-save the Custom API ${routerName}.`)
+    if (body.code === 'UNKNOWN_FN')
+      throw new Error(`${PROJECT_API.fn} in Creator does not know "${api.route}" yet — paste docs/creator/${PROJECT_API.fn}.dg into the function and save.`)
     // Raw Deluge errors ("Error at line : 0, Invalid Connection") are never shown to users as-is.
     if (/invalid connection/i.test(str(body.message)))
       throw new Error('Could not reach Zoho CRM right now. Please try again in a moment; if it keeps happening, contact your admin (CRM connection).')

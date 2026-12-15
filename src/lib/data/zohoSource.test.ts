@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { seedProjects } from './seed'
 import { NotFoundError, createZohoSource } from './zohoSource'
+import { CUSTOM_APIS, PROJECT_API } from '@/config/zoho'
 
 type Sdk = Parameters<typeof createZohoSource>[0]
 type Cfg = { api_name: string; http_method: string; payload?: { quo_data: string }; query_params?: string }
@@ -12,9 +13,13 @@ function fakeSdk(handler: (api: string, req: Record<string, unknown>) => unknown
     DATA: {
       invokeCustomApi: vi.fn((cfg: Cfg) => {
         const raw = cfg.payload ? cfg.payload.quo_data : decodeURIComponent(cfg.query_params!.replace(/^quo_data=/, ''))
-        const req = JSON.parse(raw)
-        calls.push({ ...cfg, req })
-        return Promise.resolve({ code: 3000, result: handler(cfg.api_name, req) })
+        // Every call goes to the router API of its method ({fn, data}); record it as the function it routes to.
+        expect(cfg.api_name).toBe(PROJECT_API.names[cfg.http_method as keyof typeof PROJECT_API.names])
+        const routed = JSON.parse(raw) as { fn: string; data: Record<string, unknown> }
+        const api = Object.values(CUSTOM_APIS).find((a) => a.route === routed.fn)!
+        const req = routed.data
+        calls.push({ ...cfg, api_name: api.name, req })
+        return Promise.resolve({ code: 3000, result: handler(api.name, req) })
       }),
     },
     UTIL: {
@@ -27,7 +32,7 @@ function fakeSdk(handler: (api: string, req: Record<string, unknown>) => unknown
 }
 
 describe('Zoho source — custom functions only', () => {
-  it('reads projects through Widget_Project_Console (GET query string)', async () => {
+  it('reads projects through Widget_Project_Console (router GET API, query string)', async () => {
     const { sdk, calls } = fakeSdk(() => ({ status: 'success', records: [seedProjects[0]] }))
     const [p] = await createZohoSource(sdk).listProjects()
     expect(p.reference).toBe('PR_26040')
@@ -55,7 +60,7 @@ describe('Zoho source — custom functions only', () => {
     expect(calls.map((c) => c.api_name)).toEqual(['Widget_Project_Dashboard', 'Widget_Project_Details', 'Widget_Project_Console'])
   })
 
-  it('writes through PUT / POST functions with only the changed fields', async () => {
+  it('writes through the router PUT / POST APIs with only the changed fields', async () => {
     const { sdk, calls } = fakeSdk(() => ({ status: 'success', id: '1', PO_No: 'PO-00009', Books_Synced: true }))
     const ds = createZohoSource(sdk)
     await ds.updateProject('1', { Project_Status: '9' }, 'Client asked')
@@ -335,7 +340,7 @@ describe('Zoho source — custom functions only', () => {
     await expect(createZohoSource(fakeSdk(() => ({ status: 'error', code: 'INVALID', message: 'Stages cannot be skipped' })).sdk).updateProject('1', {})).rejects.toThrow('Stages cannot be skipped')
     // An older function in Creator: the message says what to update
     await expect(createZohoSource(fakeSdk(() => ({ status: 'error', code: 'INVALID', message: 'Unknown action: tasks' })).sdk).listTasks('4171156000000295147')).rejects.toThrow(
-      'Widget.project_console in Creator does not support "tasks" yet — paste docs/creator/Widget.project_console.dg into the function, save, then re-save the Custom API Widget_Project_Console.',
+      'Widget.project_console in Creator does not support "tasks" yet — paste docs/creator/Widget.project_console.dg into the function, save, then re-save the Custom API Widget_Project_GET.',
     )
     err.mockRestore()
   })

@@ -63,28 +63,40 @@ export const COST_ANALYSIS_PAGE = {
 }
 
 /**
+ * ONE Creator function for the whole widget, Widget.project_api (docs/creator/Widget.project_api.dg), behind one
+ * Custom API per HTTP method (a Custom API has a single method): all OAuth2, all users, one parameter `quo_data` =
+ * JSON {"fn":"<route>","data":{…the request of that function…}}; the function picks "fn" (if / else if).
+ */
+export const PROJECT_API = {
+  fn: 'Widget.project_api',
+  param: 'quo_data',
+  names: { GET: 'Widget_Project_GET', POST: 'Widget_Project_POST', PUT: 'Widget_Project_PUT', DELETE: 'Widget_Project_DELETE' },
+} as const
+
+/**
+ * The functions behind PROJECT_API (route = "fn" value, method = which of the 4 Custom APIs). name = old Custom API, messages only.
  * Existing Custom APIs (same configuration as the Cost Analysis widget, src/config/constants.js → API).
  * GET, OAuth2, all users, one query parameter `quo_data` = JSON string.
  */
 export const CUSTOM_APIS = {
-  projectConsole: { name: 'Widget_Project_Console', fn: 'Widget.project_console', method: 'GET', param: 'quo_data' },
-  projectDetails: { name: 'Widget_Project_Details', fn: 'Widget.project_details', method: 'GET', param: 'quo_data' },
-  projectDashboard: { name: 'Widget_Project_Dashboard', fn: 'Widget.project_dashboard', method: 'GET', param: 'quo_data' },
-  projectOptions: { name: 'Widget_Project_Options', fn: 'Widget.project_options', method: 'GET', param: 'quo_data' },
-  projectUpdate: { name: 'Widget_Project_Update', fn: 'Widget.project_update', method: 'PUT', param: 'quo_data' },
-  projectTaskUpdate: { name: 'Widget_Project_Task_Update', fn: 'Widget.project_task_update', method: 'PUT', param: 'quo_data' },
-  projectCreatePo: { name: 'Widget_Project_Create_PO', fn: 'Widget.project_create_po', method: 'POST', param: 'quo_data' },
-  projectRiskSave: { name: 'Widget_Project_Risk_Save', fn: 'Widget.project_risk_save', method: 'POST', param: 'quo_data' },
-  purchaseReceive: { name: 'Widget_Purchase_Receive', fn: 'Widget.purchase_receive', method: 'POST', param: 'quo_data' },
-  purchaseDelivery: { name: 'Widget_Purchase_Delivery', fn: 'Widget.purchase_delivery', method: 'POST', param: 'quo_data' },
+  projectConsole: { name: 'Widget_Project_Console', fn: 'Widget.project_console', method: 'GET', param: 'quo_data', route: 'project_console' },
+  projectDetails: { name: 'Widget_Project_Details', fn: 'Widget.project_details', method: 'GET', param: 'quo_data', route: 'project_details' },
+  projectDashboard: { name: 'Widget_Project_Dashboard', fn: 'Widget.project_dashboard', method: 'GET', param: 'quo_data', route: 'project_dashboard' },
+  projectOptions: { name: 'Widget_Project_Options', fn: 'Widget.project_options', method: 'GET', param: 'quo_data', route: 'project_options' },
+  projectUpdate: { name: 'Widget_Project_Update', fn: 'Widget.project_update', method: 'PUT', param: 'quo_data', route: 'project_update' },
+  projectTaskUpdate: { name: 'Widget_Project_Task_Update', fn: 'Widget.project_task_update', method: 'PUT', param: 'quo_data', route: 'project_task_update' },
+  projectCreatePo: { name: 'Widget_Project_Create_PO', fn: 'Widget.project_create_po', method: 'POST', param: 'quo_data', route: 'project_create_po' },
+  projectRiskSave: { name: 'Widget_Project_Risk_Save', fn: 'Widget.project_risk_save', method: 'POST', param: 'quo_data', route: 'project_risk_save' },
+  purchaseReceive: { name: 'Widget_Purchase_Receive', fn: 'Widget.purchase_receive', method: 'POST', param: 'quo_data', route: 'purchase_receive' },
+  purchaseDelivery: { name: 'Widget_Purchase_Delivery', fn: 'Widget.purchase_delivery', method: 'POST', param: 'quo_data', route: 'purchase_delivery' },
   /** New Custom API (docs/CUSTOM_FUNCTIONS.md): PO payments into form Payment_Made, Creator only (no Zoho Books) */
-  poPaymentSave: { name: 'Widget_PO_Payment_Save', fn: 'Widget.po_payment_save', method: 'POST', param: 'quo_data' },
+  poPaymentSave: { name: 'Widget_PO_Payment_Save', fn: 'Widget.po_payment_save', method: 'POST', param: 'quo_data', route: 'po_payment_save' },
   /** New Custom API (docs/CUSTOM_FUNCTIONS.md): task comments, replies and files (forms Task_Note, Task_File) */
-  taskCollab: { name: 'Widget_Task_Collab', fn: 'Widget.task_collab', method: 'POST', param: 'quo_data' },
+  taskCollab: { name: 'Widget_Task_Collab', fn: 'Widget.task_collab', method: 'POST', param: 'quo_data', route: 'task_collab' },
   /** New Custom API (docs/CUSTOM_FUNCTIONS.md): CRM deals without a cost analysis (Quote_ID empty), and creating one */
-  dealEstimate: { name: 'Widget_Deal_Estimate', fn: 'Widget.deal_estimate', method: 'POST', param: 'quo_data' },
+  dealEstimate: { name: 'Widget_Deal_Estimate', fn: 'Widget.deal_estimate', method: 'POST', param: 'quo_data', route: 'deal_estimate' },
   /** New Custom API (docs/Creator_Field_Work_Setup.pdf): work orders, time log, installation stages, dashboard hours (forms Work_Order, Time_Log) */
-  projectField: { name: 'Widget_Project_Field', fn: 'Widget.project_field', method: 'POST', param: 'quo_data' },
+  projectField: { name: 'Widget_Project_Field', fn: 'Widget.project_field', method: 'POST', param: 'quo_data', route: 'project_field' },
 } as const
 export type CustomApiKey = keyof typeof CUSTOM_APIS
 
