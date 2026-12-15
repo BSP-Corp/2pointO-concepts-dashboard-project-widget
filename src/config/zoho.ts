@@ -70,8 +70,14 @@ export const COST_ANALYSIS_PAGE = {
 export const PROJECT_API = {
   fn: 'Widget.project_api',
   param: 'quo_data',
-  names: { GET: 'Widget_Project_GET', POST: 'Widget_Project_POST', PUT: 'Widget_Project_PUT', DELETE: 'Widget_Project_DELETE' },
+  /** A Custom API is linked to ONE app environment and its link name is unique: one set per environment (initParams.envUrlFragment). */
+  names: {
+    development: { GET: 'Widget_Project_GET', POST: 'Widget_Project_POST', PUT: 'Widget_Project_PUT', DELETE: 'Widget_Project_DELETE' },
+    stage: { GET: 'Widget_Project_GET_Stage', POST: 'Widget_Project_POST_Stage', PUT: 'Widget_Project_PUT_Stage', DELETE: 'Widget_Project_DELETE_Stage' },
+    production: { GET: 'Widget_Project_GET_Prod', POST: 'Widget_Project_POST_Prod', PUT: 'Widget_Project_PUT_Prod', DELETE: 'Widget_Project_DELETE_Prod' },
+  },
 } as const
+export type CreatorEnv = keyof typeof PROJECT_API.names
 
 /**
  * The functions behind PROJECT_API (route = "fn" value, method = which of the 4 Custom APIs). name = old Custom API, messages only.

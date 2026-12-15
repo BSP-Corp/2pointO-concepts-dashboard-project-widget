@@ -2,7 +2,7 @@
 // No direct record CRUD: every read/update calls a Creator custom function through its Custom API (docs/CUSTOM_FUNCTIONS.md).
 import { rememberPhoto } from '@/lib/photos'
 import { fileBlob } from '@/features/console/openFile'
-import { CREATOR_FILES, CUSTOM_APIS, FIELDS, PROJECT_API, REPORTS, TASK_FILE_FIELD, ZOHO_APP, type CustomApiKey } from '@/config/zoho'
+import { CREATOR_FILES, CUSTOM_APIS, FIELDS, PROJECT_API, type CreatorEnv, REPORTS, TASK_FILE_FIELD, ZOHO_APP, type CustomApiKey } from '@/config/zoho'
 import type { LookupSource } from '@/config/projectForm'
 import type {
   ActivityEntry,
@@ -807,12 +807,29 @@ export function createZohoSource(sdk: CreatorSdk = window.ZOHO!.CREATOR!): DataS
       .sort((a, b) => Number(b.id) - Number(a.id))
       .slice(0, 50)
   }
+  // Environment the widget runs in: envUrlFragment "/environment/development" | "/environment/stage" | "" (production).
+  // Unknown → error, never a guess (a wrong guess reads / writes another environment's data).
+  let envPromise: Promise<CreatorEnv> | null = null
+  const creatorEnv = (): Promise<CreatorEnv> => {
+    envPromise ??= (async () => {
+      const p = await sdk.UTIL.getInitParams?.()
+      if (!p || typeof p.envUrlFragment !== 'string') throw new Error('no envUrlFragment')
+      const f = p.envUrlFragment.toLowerCase()
+      return f.includes('development') ? 'development' : f.includes('stage') ? 'stage' : 'production'
+    })().catch((e) => {
+      envPromise = null
+      console.error('[project-console] environment', e)
+      throw new Error('Could not detect the Creator environment (development / stage / production). Please reload the page.')
+    })
+    return envPromise
+  }
   async function call(apiKey: CustomApiKey, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const api = CUSTOM_APIS[apiKey]
+    const env = await creatorEnv()
     const action = String(params.action ?? params.source ?? apiKey)
     // Every call goes to Widget.project_api through the Custom API of its own method; "fn" picks the function.
     const value = JSON.stringify({ fn: api.route, data: params })
-    const routerName = PROJECT_API.names[api.method]
+    const routerName = PROJECT_API.names[env][api.method]
     let res: unknown
     try {
       const method: string = api.method

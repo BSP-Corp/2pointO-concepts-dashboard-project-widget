@@ -14,7 +14,7 @@ function fakeSdk(handler: (api: string, req: Record<string, unknown>) => unknown
       invokeCustomApi: vi.fn((cfg: Cfg) => {
         const raw = cfg.payload ? cfg.payload.quo_data : decodeURIComponent(cfg.query_params!.replace(/^quo_data=/, ''))
         // Every call goes to the router API of its method ({fn, data}); record it as the function it routes to.
-        expect(cfg.api_name).toBe(PROJECT_API.names[cfg.http_method as keyof typeof PROJECT_API.names])
+        expect(cfg.api_name).toBe(PROJECT_API.names.development[cfg.http_method as keyof typeof PROJECT_API.names.development])
         const routed = JSON.parse(raw) as { fn: string; data: Record<string, unknown> }
         const api = Object.values(CUSTOM_APIS).find((a) => a.route === routed.fn)!
         const req = routed.data
@@ -32,6 +32,22 @@ function fakeSdk(handler: (api: string, req: Record<string, unknown>) => unknown
 }
 
 describe('Zoho source — custom functions only', () => {
+  it('calls the Custom API set of the environment it runs in (development / stage / production)', async () => {
+    for (const [fragment, name] of [['/environment/development', 'Widget_Project_GET'], ['/environment/stage', 'Widget_Project_GET_Stage'], ['', 'Widget_Project_GET_Prod']]) {
+      const invoke = vi.fn((_cfg: Cfg) => Promise.resolve({ code: 3000, result: { status: 'success', records: [seedProjects[0]] } }))
+      const sdk = { DATA: { invokeCustomApi: invoke }, UTIL: { getInitParams: () => Promise.resolve({ envUrlFragment: fragment }) } } as unknown as Sdk
+      await createZohoSource(sdk).listProjects()
+      expect(invoke.mock.calls[0][0]).toMatchObject({ api_name: name, http_method: 'GET' })
+    }
+  })
+
+  it('stops with a clear error when the environment is unknown (never calls another environment)', async () => {
+    const invoke = vi.fn()
+    const sdk = { DATA: { invokeCustomApi: invoke }, UTIL: { getInitParams: () => Promise.resolve({}) } } as unknown as Sdk
+    await expect(createZohoSource(sdk).listProjects()).rejects.toThrow(/environment/)
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
   it('reads projects through Widget_Project_Console (router GET API, query string)', async () => {
     const { sdk, calls } = fakeSdk(() => ({ status: 'success', records: [seedProjects[0]] }))
     const [p] = await createZohoSource(sdk).listProjects()
