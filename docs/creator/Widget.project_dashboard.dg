@@ -245,6 +245,8 @@
 			rows.add(m);
 		}
 		estimates = List();
+		crmDealIds = List();
+		crmAccountIds = List();
 		for each  estRec in Estimate[Latest_version == true] sort by Project_Reference
 		{
 			estQuoteNo = ifnull(estRec.Quote_No_Books,"").trim();
@@ -277,8 +279,140 @@
 				projectId = linked.ID.toString();
 			}
 			estMap.put("project_id",projectId);
+			estMap.put("Gross_Margin",ifnull(estRec.Gross_Margin,0));
+			// Cost Analysis list view: Division (Reporting_Tags.Tag_Code) and the CRM deal / account (names filled below by COQL)
+			if(estRec.Division != null)
+			{
+				estMap.put("Division",ifnull(estRec.Division.Tag_Code,""));
+			}
+			// Country filter: the Country lookup (picked on the form) wins over the Country_Name text; Country_Code UAE / SAR
+			if(estRec.Country != null)
+			{
+				lookupCountry = ifnull(estRec.Country.Country_Name,"");
+				if(lookupCountry != "")
+				{
+					estMap.put("Country_Name",lookupCountry);
+				}
+				estMap.put("Country_Code",ifnull(estRec.Country.Country_Code,""));
+			}
+			estDealId = ifnull(estRec.Deals_New,"").toString().trim();
+			estAccountId = ifnull(estRec.Accounts_New,"").toString().trim();
+			estMap.put("Deal_ID",estDealId);
+			estMap.put("Account_ID",estAccountId);
+			if(estDealId != "" && !crmDealIds.contains(estDealId))
+			{
+				crmDealIds.add(estDealId);
+			}
+			if(estAccountId != "" && !crmAccountIds.contains(estAccountId))
+			{
+				crmAccountIds.add(estAccountId);
+			}
 			estimates.add(estMap);
 		}
+		// CRM names of the estimates' Deals_New / Accounts_New (integration fields hold only the CRM ID): COQL, 50 IDs per query
+		dealNames = Map();
+		accountNames = Map();
+		dealAccounts = Map();
+		dealClosing = Map();
+		dealAmount = Map();
+		dealStage = Map();
+		try 
+		{
+			coqlChunks = List();
+			coqlChunk = List();
+			for each  chunkDealId in crmDealIds
+			{
+				coqlChunk.add(chunkDealId);
+				if(coqlChunk.size() == 50)
+				{
+					coqlChunks.add({"module":"Deals","ids":coqlChunk});
+					coqlChunk = List();
+				}
+			}
+			if(coqlChunk.size() > 0)
+			{
+				coqlChunks.add({"module":"Deals","ids":coqlChunk});
+			}
+			coqlChunk = List();
+			for each  chunkAccountId in crmAccountIds
+			{
+				coqlChunk.add(chunkAccountId);
+				if(coqlChunk.size() == 50)
+				{
+					coqlChunks.add({"module":"Accounts","ids":coqlChunk});
+					coqlChunk = List();
+				}
+			}
+			if(coqlChunk.size() > 0)
+			{
+				coqlChunks.add({"module":"Accounts","ids":coqlChunk});
+			}
+			coqlHeaders = Map();
+			coqlHeaders.put("Content-Type","application/json");
+			for each  coqlPart in coqlChunks
+			{
+				coqlIdText = coqlPart.get("ids").toString(",");
+				if(coqlPart.get("module") == "Deals")
+				{
+					coqlQuery = "select id, Deal_Name, Account_Name.Account_Name, Closing_Date, Amount, Stage from Deals where id in (" + coqlIdText + ") limit 0, 200";
+				}
+				else
+				{
+					coqlQuery = "select id, Account_Name from Accounts where id in (" + coqlIdText + ") limit 0, 200";
+				}
+				coqlParams = Map();
+				coqlParams.put("select_query",coqlQuery);
+				coqlRes = invokeurl
+				[
+					url :"https://www.zohoapis.com/crm/v2/coql"
+					type :POST
+					parameters:coqlParams.toString()
+					headers:coqlHeaders
+					connection:"z_crm"
+				];
+				coqlText = ifnull(coqlRes,"").toString().trim();
+				if(coqlText != "")
+				{
+					for each  coqlRow in ifnull(coqlText.toMap().get("data"),List())
+					{
+						coqlRowId = ifnull(coqlRow.get("id"),"").toString();
+						if(coqlPart.get("module") == "Deals")
+						{
+							dealNames.put(coqlRowId,ifnull(coqlRow.get("Deal_Name"),""));
+							dealAccounts.put(coqlRowId,ifnull(coqlRow.get("Account_Name.Account_Name"),""));
+							dealClosing.put(coqlRowId,ifnull(coqlRow.get("Closing_Date"),""));
+							dealAmount.put(coqlRowId,ifnull(coqlRow.get("Amount"),0));
+							dealStage.put(coqlRowId,ifnull(coqlRow.get("Stage"),""));
+						}
+						else
+						{
+							accountNames.put(coqlRowId,ifnull(coqlRow.get("Account_Name"),""));
+						}
+					}
+				}
+			}
+		}		catch (crmError)
+		{
+			info "Widget.project_dashboard: CRM names not read - " + crmError.toString();
+		}
+		namedEstimates = List();
+		for each  namedEst in estimates
+		{
+			namedDealId = ifnull(namedEst.get("Deal_ID"),"");
+			namedAccountId = ifnull(namedEst.get("Account_ID"),"");
+			namedEst.put("Deal_Name",ifnull(dealNames.get(namedDealId),""));
+			namedEst.put("Closing_Date",ifnull(dealClosing.get(namedDealId),""));
+			namedEst.put("CRM_Amount",ifnull(dealAmount.get(namedDealId),0));
+			namedEst.put("CRM_Stage",ifnull(dealStage.get(namedDealId),""));
+			namedAccount = ifnull(accountNames.get(namedAccountId),"");
+			if(namedAccount == "")
+			{
+				namedAccount = ifnull(dealAccounts.get(namedDealId),"");
+			}
+			namedEst.put("Account_Name",namedAccount);
+			namedEstimates.add(namedEst);
+		}
+		estimates = namedEstimates;
 		loginRec = Users[Email == zoho.loginuserid];
 		userName = zoho.loginuser;
 		userPhoto = "";
@@ -301,8 +435,7 @@
 		}
 		order = thisapp.Widget.status_order();
 		response = {"status":"success","records":rows,"stage_order":order.get("project"),"anytime_order":order.get("anytime"),"tasks_due_by_month":dueByMonth,"tasks_done_by_month":doneByMonth,"estimates":estimates,"user":userName,"user_photo":userPhoto,"user_photos":userPhotos,"users_total":Users[ID != 0].count(),"users_active":Users[Status == "Active"].count(),"users_assigned":assigned.size(),"team_assignments":teamAssignments};
-	}
-	catch (e)
+	}	catch (e)
 	{
 		response = {"status":"error","code":"EXCEPTION","message":e.toString()};
 	}

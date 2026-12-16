@@ -3,12 +3,13 @@ import { useDashboard, useDashboardField } from '@/features/projects/api'
 import type { Nav } from '@/features/console/ConsoleApp'
 import { Avatar, Logo, Stat, useInDevelopment } from '@/features/console/artifactUi'
 import { ErrorPanel, SectionSkeleton } from '@/features/console/ui'
-import { formatDate, formatMoney, statusKey } from '@/lib/utils'
+import { formatDate, statusKey } from '@/lib/utils'
 import type { DashboardField, DashboardProject, GoToEstimate } from '@/types/domain'
 import { localToday } from '@/features/project/model'
 import { PERSON_COLORS } from '@/features/project/stageColors'
 import { DealSearch } from './DealSearch'
 import { ProjectSearch } from './ProjectSearch'
+import { CostAnalysisHome } from './CostAnalysisHome'
 
 /**
  * Status groups (project lifecycle): Completed, DLP / Service and Closed = closed; On Hold; Cancelled;
@@ -37,7 +38,7 @@ export function matchesProject(p: DashboardProject, q: string) {
 
 /** Cost analyses in view: every word of the New cost analysis search must appear in the quote, PR #, customer, status, stage, owner or total */
 export function matchesEstimate(e: GoToEstimate, q: string) {
-  const hay = [e.reference, e.quoteNo, e.version, e.customer, e.status, e.dealStage, e.owner, String(e.total)].join(' ').toLowerCase()
+  const hay = [e.reference, e.quoteNo, e.version, e.customer, e.status, e.dealStage, e.owner, String(e.total), e.dealName, e.account, e.crmStage, e.division].join(' ').toLowerCase()
   return q
     .toLowerCase()
     .split(/\s+/)
@@ -77,7 +78,6 @@ export function DashboardPage({ nav }: { nav: Nav }) {
 
   const list = m ? m.ps.filter((p) => matchesProject(p, search)) : []
   const estimates = useMemo(() => [...(q.data?.estimates ?? [])].sort((a, b) => (b.reference || '').localeCompare(a.reference || '') || Number(b.id) - Number(a.id)), [q.data])
-  const caList = estimates.filter((e) => matchesEstimate(e, caSearch))
   const f = field.data
   const util = f?.utilisation
   const attention = m
@@ -135,21 +135,7 @@ export function DashboardPage({ nav }: { nav: Nav }) {
           <SectionSkeleton label={tab === 'costAnalysis' ? 'Loading cost analyses' : 'Loading projects'} />
         </div>
       ) : tab === 'costAnalysis' ? (
-        <section aria-labelledby="ax-cost-analyses" className="ax-wrap ax-sec">
-          <div className="ax-sec__head">
-            <h2 id="ax-cost-analyses">Cost analyses ({caList.length})</h2>
-            <span className="ax-sec__sub">Click a card to open the cost analysis</span>
-          </div>
-          {caList.length === 0 ? (
-            <div className="ax-empty">{estimates.length ? `No cost analysis matches “${caSearch}”` : 'No cost analyses — Widget.project_dashboard returned no Estimate records (latest versions).'}</div>
-          ) : (
-            <div className="ax-cards">
-              {caList.map((e) => (
-                <CostAnalysisCard key={e.id} e={e} onOpen={() => nav.newCostAnalysis(e.id)} />
-              ))}
-            </div>
-          )}
-        </section>
+        <CostAnalysisHome estimates={estimates} search={(e) => matchesEstimate(e, caSearch)} today={today} onOpen={nav.newCostAnalysis} />
       ) : (
         <>
           <div className="ax-wrap ax-stats" style={{ ['--ax-n' as string]: 5 }}>
@@ -198,36 +184,6 @@ export function DashboardPage({ nav }: { nav: Nav }) {
 
       {dev.alert}
     </main>
-  )
-}
-
-/** One cost analysis (latest Estimate version), in the project card style; opens it in the Cost Analysis widget */
-function CostAnalysisCard({ e, onOpen }: { e: GoToEstimate; onOpen: () => void }) {
-  return (
-    <button type="button" className="ax-pc" onClick={onOpen} aria-label={`Open cost analysis ${[e.reference, e.quoteNo].filter(Boolean).join(' ') || e.id}`}>
-      <span className="ax-pc__top">
-        <span className="ax-pc__text">
-          <span className="ax-pc__line1">
-            <span className="ax-pc__pr">{e.reference || '—'}</span>
-            <span className="ax-pc__name ax-ell">
-              {e.quoteNo || 'Cost analysis'}
-              {e.version ? ` · ${e.version}` : ''}
-            </span>
-          </span>
-          <span className="ax-ell" style={{ color: 'var(--ax-body)' }}>
-            {e.customer || '—'}
-          </span>
-          <span className="ax-ell ax-soft">
-            {[e.status || 'No status', e.dealStage].filter(Boolean).join(' · ')} · {e.date ? formatDate(e.date) : '—'}
-          </span>
-        </span>
-        {e.projectId && <span className="ax-pc__health" style={{ background: HEALTH_DOT['On Track'] }} title="A project exists for this cost analysis" />}
-      </span>
-      <span className="ax-pc__line1">
-        <b>{formatMoney(e.total)}</b>
-        {e.owner && <span className="ax-ell ax-soft">{e.owner}</span>}
-      </span>
-    </button>
   )
 }
 

@@ -675,6 +675,19 @@ export interface GoToEstimate {
   date: string
   total: number
   projectId: string
+  /** Division tag code (AV / DS …) */
+  division: string
+  /** Country_Code of the Estimate's Country (UAE / SAR …) */
+  countryCode: string
+  /** CRM deal (COQL in Widget.project_dashboard) */
+  dealName: string
+  account: string
+  crmStage: string
+  crmAmount: number
+  /** ISO yyyy-mm-dd, CRM Closing_Date */
+  closingDate: string
+  /** Estimate.Gross_Margin %, null when not sent or 0 */
+  margin: number | null
 }
 
 export interface Dashboard {

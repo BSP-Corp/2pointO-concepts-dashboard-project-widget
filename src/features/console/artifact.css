@@ -1389,3 +1389,213 @@
 .ax-bar .ax-deal .gc-combo__chev {
   font-size: 11px;
 }
+
+/* ── Home: Cost Analysis insights (figures, pipeline by stage, needs attention, deals list / cards) ── */
+.ax-ca-stats {
+  --ax-n: 6;
+}
+.ax-ca-stats .ax-stat__value {
+  font-size: 15px;
+}
+.ax-ca-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 380px);
+  gap: 4px;
+  align-items: stretch;
+}
+.ax-ca-stages {
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+}
+.ax-ca-stage {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ax-line);
+  border-radius: 10px;
+  background: var(--ax-card);
+  color: var(--ax-ink);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+.ax-ca-stage:hover {
+  border-color: var(--ax-tint-line);
+  box-shadow: var(--ax-shadow);
+}
+.ax-ca-stage[aria-pressed='true'] {
+  border-color: var(--ax-accent-2);
+  background: var(--ax-tint);
+}
+.ax-ca-stage__name {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  min-height: 2.7em;
+}
+.ax-ca-stage__n {
+  font-size: 16px;
+  color: var(--ax-strong);
+}
+.ax-ca-stage .ax-track > span {
+  display: block;
+  height: 100%;
+  background: var(--ax-grad);
+  border-radius: 999px;
+}
+.ax-ca-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ax-bad-ink);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ax-ca-attn {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.ax-ca-attn li + li {
+  border-top: 1px solid var(--ax-row);
+}
+.ax-ca-attn button {
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ax-ink);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.ax-ca-attn button:hover {
+  background: var(--ax-sub);
+}
+.ax-ca-owner {
+  max-width: 120px;
+}
+.ax-ca-dot--red {
+  background: var(--ax-bad);
+}
+.ax-ca-dot--amber {
+  background: var(--ax-warn);
+}
+.ax-ca-ref {
+  color: var(--ax-link);
+  font-weight: 700;
+}
+.ax-ca-filters {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ax-seg {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.ax-seg button {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ax-seg button + button {
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+}
+.ax-seg button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--ax-accent);
+}
+.ax .ax-ca-select,
+.gc-app .ax-ca-select {
+  min-height: 0;
+  height: 24px;
+  max-width: 180px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--ax-accent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ax-ca-table td {
+  white-space: nowrap;
+}
+.ax-ca-deal .ax-ell {
+  display: block;
+  max-width: 260px;
+  font-weight: 700;
+  color: var(--ax-strong);
+}
+.ax-ca-acc {
+  display: block;
+  max-width: 180px;
+}
+.ax-ca-div {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ax-tint);
+  color: var(--ax-accent);
+  font-weight: 700;
+}
+.ax-ca-stagecell {
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+.ax-ca-status {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ax-grey-bg);
+}
+.ax-ca-status.is-ok {
+  background: var(--ax-good-bg);
+  color: var(--ax-good-ink);
+}
+.ax-ca-flag {
+  height: 18px;
+  cursor: default;
+}
+@media (max-width: 1100px) {
+  .ax-ca-stats {
+    --ax-n: 3;
+  }
+  .ax-ca-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .ax-ca-stats {
+    --ax-n: 1;
+  }
+  .ax-ca-filters {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+}
